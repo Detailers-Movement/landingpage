@@ -8,12 +8,12 @@
  *
  * Safe to run again: it keeps what is already set and shows it as the default answer.
  */
-import { existsSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import {
   NPM, PATHS, ROOT, ask, askSecret, bold, choose, closeReader, confirm, createPage, cyan, dim, fail, ghl,
   listPages, ok, p, quiet, readDevVars, readToml, run, setWorkerUrl, sleep, slug, step, tomlGet, tomlSet,
-  warn, wrangler, writeDevVar, writeSiteIndex,
+  warn, wrangler, writeDevVar, writeSiteIndex, yellow,
 } from './lib.mjs';
 
 const flags = new Set(process.argv.slice(2));
@@ -25,6 +25,22 @@ const SCOPES = 'View/Edit Contacts, View/Edit Opportunities, View/Edit Custom Fi
 
 console.log(`\n${bold('Landing pages + GoHighLevel: setup')}`);
 console.log(dim('Cần có: Location ID và token GHL (Private Integration). Xem README, mục "Trước khi chạy".'));
+
+// Running the install command again from inside a copy puts a new copy inside the old one. Stop that early.
+for (let dir = path.dirname(ROOT); dir !== path.dirname(dir); dir = path.dirname(dir)) {
+  let name = '';
+  try {
+    name = JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8')).name;
+  } catch {}
+  if (name === 'landingpage' && existsSync(path.join(dir, 'scripts', 'setup.mjs'))) {
+    fail(
+      `Thư mục này nằm trong một bản landingpage khác:\n    ${dir}\n` +
+        '  Lệnh cài đặt đã bị chạy lại từ bên trong bản cũ. Cách sửa:\n' +
+        `    1. Xóa bản cũ: ${dir}\n` +
+        '    2. Mở terminal ở thư mục bên ngoài (vd. Documents), chạy lại lệnh cài đặt một lần.',
+    );
+  }
+}
 
 // ---------------------------------------------------------------- 1. Dependencies
 step(1, TOTAL, 'Cài thư viện');
@@ -249,7 +265,9 @@ const target = path.join(path.dirname(ROOT), folderName);
 if (path.basename(ROOT) !== folderName && !existsSync(target)) {
   try {
     renameSync(ROOT, target);
-    folderNote = `  Thư mục đã đổi tên thành ${bold(folderName)}. Chạy: ${bold(`cd ../${folderName}`)}\n`;
+    folderNote =
+      `  ${yellow('!')} Thư mục đã đổi tên thành ${bold(folderName)} (cùng tên repo). Terminal vẫn hiện tên cũ.\n` +
+      `    Chạy: ${bold(`cd ../${folderName}`)}   VS Code: File › Open Folder › ${folderName}`;
   } catch {
     // Windows cannot rename the folder a terminal is open in. Names elsewhere already match.
   }
@@ -257,7 +275,6 @@ if (path.basename(ROOT) !== folderName && !existsSync(target)) {
 
 // ---------------------------------------------------------------- Summary
 console.log(`\n${bold('Xong.')} ${dim(`Brand: ${brand}`)}`);
-if (folderNote) console.log(folderNote.trimEnd());
 if (pagesUrl) console.log(`  Landing pages:  ${cyan(pagesUrl)} ${dim('(lần đầu mất 1-2 phút)')}`);
 if (workerUrl) console.log(`  Worker:         ${workerUrl}`);
 console.log(`
@@ -267,3 +284,4 @@ console.log(`
     ${bold('git add -A && git commit -m "..." && git push')}   đưa trang mới lên mạng
   Trong GHL: bật Settings › Objects › Opportunities › Allow Multiple Opportunities per Contact.
 `);
+if (folderNote) console.log(`${folderNote}\n`);
