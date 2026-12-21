@@ -99,7 +99,11 @@ if (!GITHUB) {
     gh = { owner: m[1], repo: m[2], hasRemote: true };
     ok(`Dùng repo có sẵn: ${gh.owner}/${gh.repo}`);
   } else {
-    const owner = (await quiet('gh', ['api', 'user', '--jq', '.login'])).out.trim();
+    // Owner: your account or one of your organizations (an organization is the default).
+    const login = (await quiet('gh', ['api', 'user', '--jq', '.login'])).out.trim();
+    const orgs = (await quiet('gh', ['api', 'user/orgs', '--jq', '.[].login'])).out.split('\n').map((s) => s.trim()).filter(Boolean);
+    const owners = [login, ...orgs];
+    const owner = owners[await choose('Tạo repo ở đâu?', owners, { def: orgs.length ? 1 : 0, env: 'SETUP_OWNER' })];
     const repo = slug(await ask('Tên repo GitHub mới (public)', { def: slug(path.basename(ROOT)), env: 'SETUP_REPO' }));
     if (!repo) fail('Tên repo không hợp lệ.');
     gh = { owner, repo, hasRemote: false };

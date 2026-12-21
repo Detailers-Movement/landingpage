@@ -30,7 +30,7 @@ Token GHL giữ kín như mật khẩu: không gửi qua chat, không dán vào 
 ## Một lệnh để cài đặt
 
 ```bash
-npx degit shanebenjamindev/ldp-template my-brand && cd my-brand && npm run setup
+npx degit Detailers-Movement/ldp-template my-brand && cd my-brand && npm run setup
 ```
 
 Đổi `my-brand` thành tên brand. Setup hỏi Location ID và token, rồi tự làm hết:
@@ -38,13 +38,13 @@ npx degit shanebenjamindev/ldp-template my-brand && cd my-brand && npm run setup
 ```
 [1/6] Cài thư viện
 [2/6] GoHighLevel         kiểm tra token, chọn pipeline cho lead mới
-[3/6] GitHub              tên repo (public)
+[3/6] GitHub              tạo repo ở tài khoản hay org (mặc định org), tên repo (public)
 [4/6] Cấu hình Worker     domain được phép gửi form
 [5/6] Cloudflare Worker   đăng nhập (mở trình duyệt), deploy, lưu token
 [6/6] Landing page        tạo trang đầu tiên, tạo repo, bật GitHub Pages
 ```
 
-Xong, landing page ở `https://<github-user>.github.io/<repo>/<trang>/`. Lần đầu mất 1-2 phút để lên.
+Xong, landing page ở `https://<org-hoặc-user>.github.io/<repo>/<trang>/`, ví dụ `https://detailers-movement.github.io/my-brand/ceramic-coating/`. Lần đầu mất 1-2 phút để lên.
 
 Chạy lại `npm run setup` bất cứ lúc nào (đổi pipeline, thêm domain): nó giữ giá trị cũ làm mặc định.
 
