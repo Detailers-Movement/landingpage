@@ -248,7 +248,7 @@ export function listPages() {
 }
 
 /** Copy templates/page to sites/<name>/ and fill in the service and phone. */
-export function createPage(name, service, phone) {
+export function createPage(name, service, phone, brand) {
   const dir = path.join(PATHS.sites, name);
   if (existsSync(dir)) fail(`sites/${name}/ đã có. Chọn tên khác.`);
   cpSync(PATHS.pageTemplate, dir, { recursive: true });
@@ -257,6 +257,7 @@ export function createPage(name, service, phone) {
   const fill = (text) => {
     if (!phone) text = text.replace(/ · <a href="tel:\{\{PHONE_TEL\}\}">\{\{PHONE\}\}<\/a>/g, '');
     return text
+      .replaceAll('{{BRAND}}', escHtml(brand || tomlGet(readToml(), 'BRAND_NAME') || 'Your Business'))
       .replaceAll('{{SERVICE}}', escHtml(service))
       .replaceAll('{{PHONE_TEL}}', escHtml(tel))
       .replaceAll('{{PHONE}}', escHtml(phone));

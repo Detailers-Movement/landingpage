@@ -19,7 +19,7 @@ flowchart LR
 | Cài Node.js 18+ | https://nodejs.org |
 | Cài GitHub CLI và đăng nhập | https://cli.github.com, rồi chạy `gh auth login` |
 | Lấy **Location ID** | Mở sub-account GHL, nhìn thanh địa chỉ: `app.gohighlevel.com/v2/location/`**`<LOCATION_ID>`**`/...` |
-| Tạo **token GHL** | GHL › Settings › Private Integrations › Create new integration. Tick: **View/Edit Contacts**, **View/Edit Opportunities**, **View/Edit Custom Fields**. Copy token `pit-...` (chỉ hiện một lần) |
+| Tạo **token GHL** | GHL › Settings › Private Integrations › Create new integration. Tick: **View/Edit Contacts**, **View/Edit Opportunities**, **View/Edit Custom Fields**, **View Locations**. Copy token `pit-...` (chỉ hiện một lần) |
 | Cho một khách có nhiều opportunity | GHL › Settings › Objects › Opportunities › bật **Allow Multiple Opportunities per Contact** |
 | Tài khoản Cloudflare | Miễn phí. Chưa có thì setup tự mở trang đăng ký |
 
@@ -30,21 +30,21 @@ Token GHL giữ kín như mật khẩu: không gửi qua chat, không dán vào 
 ## Một lệnh để cài đặt
 
 ```bash
-npx degit Detailers-Movement/landingpage my-brand && cd my-brand && npm run setup
+npx degit Detailers-Movement/landingpage landingpage && cd landingpage && npm run setup
 ```
 
-Đổi `my-brand` thành tên brand. Setup hỏi Location ID và token, rồi tự làm hết:
+Không cần tự đặt tên. Setup hỏi Location ID và token, lấy **tên brand từ sub-account trên GHL**, rồi dùng tên đó cho repo, Worker, thư mục và trang. Ví dụ sub-account `Renowned Detailing` thành repo `renowned-detailing`, Worker `renowned-detailing-quotes`. Token thiếu scope View Locations thì setup hỏi tên brand.
 
 ```
 [1/6] Cài thư viện
-[2/6] GoHighLevel         kiểm tra token, chọn pipeline cho lead mới
-[3/6] GitHub              tạo repo ở tài khoản hay org (mặc định org), tên repo (public)
+[2/6] GoHighLevel         kiểm tra token, lấy tên brand, chọn pipeline cho lead mới
+[3/6] GitHub              tạo repo ở tài khoản hay org (mặc định org), tên repo = tên brand
 [4/6] Cấu hình Worker     domain được phép gửi form
 [5/6] Cloudflare Worker   đăng nhập (mở trình duyệt), deploy, lưu token
 [6/6] Landing page        tạo trang đầu tiên, tạo repo, bật GitHub Pages
 ```
 
-Xong, landing page ở `https://<org-hoặc-user>.github.io/<repo>/<trang>/`, ví dụ `https://detailers-movement.github.io/my-brand/ceramic-coating/`. Lần đầu mất 1-2 phút để lên.
+Xong, landing page ở `https://<org-hoặc-user>.github.io/<repo>/<trang>/`, ví dụ `https://detailers-movement.github.io/renowned-detailing/ceramic-coating/`. Lần đầu mất 1-2 phút để lên.
 
 Chạy lại `npm run setup` bất cứ lúc nào (đổi pipeline, thêm domain): nó giữ giá trị cũ làm mặc định.
 

@@ -8,7 +8,7 @@
  *
  * Safe to run again: it keeps what is already set and shows it as the default answer.
  */
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import {
   NPM, PATHS, ROOT, ask, askSecret, bold, choose, closeReader, confirm, createPage, cyan, dim, fail, ghl,
@@ -21,7 +21,7 @@ const DEPLOY = !flags.has('--no-deploy');
 const GITHUB = DEPLOY && !flags.has('--no-github');
 const TOTAL = 6;
 
-const SCOPES = 'View/Edit Contacts, View/Edit Opportunities, View/Edit Custom Fields';
+const SCOPES = 'View/Edit Contacts, View/Edit Opportunities, View/Edit Custom Fields, View Locations';
 
 console.log(`\n${bold('Landing pages + GoHighLevel: setup')}`);
 console.log(dim('Cần có: Location ID và token GHL (Private Integration). Xem README, mục "Trước khi chạy".'));
@@ -61,6 +61,18 @@ ok('Token và Location ID hợp lệ');
 
 writeDevVar('GHL_TOKEN', token);
 ok('Đã lưu token vào worker/.dev.vars (file này không bao giờ được commit)');
+
+// Brand name = the sub-account's name in GHL. It names the repo, the Worker, the folder and the pages.
+const locationRes = await ghl(token, 'GET', `/locations/${encodeURIComponent(location)}`);
+const ghlBrand = (locationRes.ok && locationRes.data.location?.name) || '';
+let brand = ghlBrand || process.env.SETUP_BRAND || '';
+if (ghlBrand) ok(`Brand trên GHL: ${bold(brand)}`);
+else {
+  brand = await ask('Tên brand, đúng như tên sub-account trên GHL', { def: tomlGet(toml, 'BRAND_NAME'), env: 'SETUP_BRAND' });
+  warn('Token thiếu scope View Locations nên không tự lấy được tên brand. Thêm scope để setup tự lấy.');
+}
+if (!slug(brand)) fail('Cần tên brand.');
+const brandSlug = slug(brand);
 
 const pipelines = pipelinesRes.data.pipelines || [];
 let pipeline = '';
@@ -104,7 +116,7 @@ if (!GITHUB) {
     const orgs = (await quiet('gh', ['api', 'user/orgs', '--jq', '.[].login'])).out.split('\n').map((s) => s.trim()).filter(Boolean);
     const owners = [login, ...orgs];
     const owner = owners[await choose('Tạo repo ở đâu?', owners, { def: orgs.length ? 1 : 0, env: 'SETUP_OWNER' })];
-    const repo = slug(await ask('Tên repo GitHub mới (public)', { def: slug(path.basename(ROOT)), env: 'SETUP_REPO' }));
+    const repo = slug(await ask('Tên repo GitHub mới (public)', { def: brandSlug, env: 'SETUP_REPO' }));
     if (!repo) fail('Tên repo không hợp lệ.');
     gh = { owner, repo, hasRemote: false };
   }
@@ -128,9 +140,10 @@ if (domain) {
   }
 }
 
-const workerName = `${slug(gh?.repo || path.basename(ROOT)) || 'ldp'}-quotes`.slice(0, 63);
+const workerName = `${slug(gh?.repo || brandSlug)}-quotes`.slice(0, 63);
 const pipelineChanged = pipeline !== tomlGet(toml, 'GHL_PIPELINE');
 toml = tomlSet(toml, 'name', workerName);
+toml = tomlSet(toml, 'BRAND_NAME', brand);
 toml = tomlSet(toml, 'GHL_LOCATION_ID', location);
 toml = tomlSet(toml, 'ALLOWED_ORIGINS', [...origins].join(','));
 toml = tomlSet(toml, 'GHL_PIPELINE', pipeline);
@@ -189,7 +202,7 @@ if (!listPages().length) {
   });
   if (service) {
     const phone = await ask('Số điện thoại hiện dưới form (bỏ trống nếu không có)', { env: 'SETUP_PHONE' });
-    createPage(slug(service), service, phone);
+    createPage(slug(service), service, phone, brand);
     ok(`Đã tạo sites/${slug(service)}/`);
   }
 }
@@ -229,8 +242,22 @@ if (gh) {
   }
 }
 
+// Rename the project folder after the brand, so every name matches GHL.
+let folderNote = '';
+const folderName = gh?.repo || brandSlug;
+const target = path.join(path.dirname(ROOT), folderName);
+if (path.basename(ROOT) !== folderName && !existsSync(target)) {
+  try {
+    renameSync(ROOT, target);
+    folderNote = `  Thư mục đã đổi tên thành ${bold(folderName)}. Chạy: ${bold(`cd ../${folderName}`)}\n`;
+  } catch {
+    // Windows cannot rename the folder a terminal is open in. Names elsewhere already match.
+  }
+}
+
 // ---------------------------------------------------------------- Summary
-console.log(`\n${bold('Xong.')}`);
+console.log(`\n${bold('Xong.')} ${dim(`Brand: ${brand}`)}`);
+if (folderNote) console.log(folderNote.trimEnd());
 if (pagesUrl) console.log(`  Landing pages:  ${cyan(pagesUrl)} ${dim('(lần đầu mất 1-2 phút)')}`);
 if (workerUrl) console.log(`  Worker:         ${workerUrl}`);
 console.log(`

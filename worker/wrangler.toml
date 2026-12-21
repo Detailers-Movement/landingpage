@@ -5,6 +5,8 @@ main = "src/index.js"
 compatibility_date = "2026-12-01"
 
 [vars]
+# Tên brand, đúng như tên sub-account trên GHL. Setup lấy tự động; dùng đặt tên repo, Worker, trang
+BRAND_NAME = ""
 # ID sub-account GHL (trong URL: app.gohighlevel.com/v2/location/<ID>/...)
 GHL_LOCATION_ID = ""
 # Tag gắn cho mọi lead, dùng làm trigger workflow trong GHL
