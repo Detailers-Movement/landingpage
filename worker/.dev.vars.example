@@ -1,0 +1,2 @@
+# `npm run setup` tự tạo worker/.dev.vars từ token bạn nhập. KHÔNG commit .dev.vars lên git.
+GHL_TOKEN=pit-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx

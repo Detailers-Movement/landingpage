@@ -1,0 +1,166 @@
+# Landing page + GoHighLevel template
+
+Landing page tĩnh trên GitHub Pages. Form báo giá gửi lead thẳng vào GoHighLevel (GHL): tạo contact, gắn tag, ghi note, tạo opportunity. Không dùng iframe, không dùng Inbound Webhook.
+
+```mermaid
+flowchart LR
+  A["Landing page<br/>(GitHub Pages)"] -- "form" --> B["Worker<br/>(Cloudflare, giữ token)"]
+  B -- "GHL API" --> C["GoHighLevel<br/>Contact · Tag · Note · Opportunity"]
+```
+
+![Trang mẫu có sẵn form](docs/img/starter-page.png)
+
+---
+
+## Trước khi chạy (làm tay, một lần)
+
+| Việc | Cách làm |
+|---|---|
+| Cài Node.js 18+ | https://nodejs.org |
+| Cài GitHub CLI và đăng nhập | https://cli.github.com, rồi chạy `gh auth login` |
+| Lấy **Location ID** | Mở sub-account GHL, nhìn thanh địa chỉ: `app.gohighlevel.com/v2/location/`**`<LOCATION_ID>`**`/...` |
+| Tạo **token GHL** | GHL › Settings › Private Integrations › Create new integration. Tick: **View/Edit Contacts**, **View/Edit Opportunities**, **View/Edit Custom Fields**. Copy token `pit-...` (chỉ hiện một lần) |
+| Cho một khách có nhiều opportunity | GHL › Settings › Objects › Opportunities › bật **Allow Multiple Opportunities per Contact** |
+| Tài khoản Cloudflare | Miễn phí. Chưa có thì setup tự mở trang đăng ký |
+
+Token GHL giữ kín như mật khẩu: không gửi qua chat, không dán vào file nào trong `sites/`.
+
+---
+
+## Một lệnh để cài đặt
+
+```bash
+npx degit shanebenjamindev/ldp-template my-brand && cd my-brand && npm run setup
+```
+
+Đổi `my-brand` thành tên brand. Setup hỏi Location ID và token, rồi tự làm hết:
+
+```
+[1/6] Cài thư viện
+[2/6] GoHighLevel         kiểm tra token, chọn pipeline cho lead mới
+[3/6] GitHub              tên repo (public)
+[4/6] Cấu hình Worker     domain được phép gửi form
+[5/6] Cloudflare Worker   đăng nhập (mở trình duyệt), deploy, lưu token
+[6/6] Landing page        tạo trang đầu tiên, tạo repo, bật GitHub Pages
+```
+
+Xong, landing page ở `https://<github-user>.github.io/<repo>/<trang>/`. Lần đầu mất 1-2 phút để lên.
+
+Chạy lại `npm run setup` bất cứ lúc nào (đổi pipeline, thêm domain): nó giữ giá trị cũ làm mặc định.
+
+---
+
+## Thêm landing page
+
+```bash
+npm run new-page
+```
+
+Trả lời tên dịch vụ (vd. `Paint Correction`) và số điện thoại. Lệnh tạo `sites/paint-correction/` có sẵn form. Đưa lên mạng:
+
+```bash
+git add -A && git commit -m "Add paint correction" && git push
+```
+
+Mỗi thư mục trong `sites/` là một link riêng. Tất cả dùng chung một Worker.
+
+### Dùng HTML của bạn
+
+Thay toàn bộ `sites/<trang>/index.html` bằng thiết kế của bạn, chỉ cần giữ:
+
+```html
+<!-- trong <head> -->
+<link rel="stylesheet" href="../shared/css/quote-form.css">
+<script src="../shared/js/quote-form.js" defer></script>
+<script src="../shared/js/lazy-embed.js" defer></script>
+
+<!-- chỗ muốn đặt form -->
+<div data-quote-form data-service="Paint Correction" data-phone="(913) 555-0100"></div>
+```
+
+| Thuộc tính | Ý nghĩa |
+|---|---|
+| `data-service` | Tên dịch vụ. Thành tag `service:<tên>` và tên opportunity trong GHL |
+| `data-phone` | Số hiện dưới form và trong thông báo lỗi (tuỳ chọn) |
+| `data-intro`, `data-button`, `data-thanks` | Chữ phía trên form, chữ trên nút, chữ sau khi gửi (tuỳ chọn) |
+
+Đổi màu form trong CSS của trang:
+
+```css
+.ldp-qf { --qf-accent: #e11d48; --qf-bg: #111; --qf-fg: #fff; --qf-field: #1b1b1b; --qf-line: #333; }
+```
+
+Widget nặng (vd. Elfsight reviews): dùng `<div class="elfsight-app-..." data-lazy-script="https://elfsightcdn.com/platform.js"></div>` để script chỉ tải khi khách cuộn tới, trang không bị giật.
+
+---
+
+## Lead hiện trong GHL thế nào
+
+| Chỗ | Nội dung |
+|---|---|
+| Contact | Một người một contact (gộp theo email/SĐT) |
+| Tags | `web-lead`, `lp:<trang>`, `service:<dịch-vụ>`, `site:<domain>` |
+| Custom field | Year Make Model, Zip Code, Preferred Date (Worker tự tạo field nếu chưa có) |
+| Note | Mỗi lần gửi một note: dịch vụ, xe, ngày, ZIP |
+| Opportunity | `<Dịch vụ> – <Tên> – <Ngày>` ở stage đầu của pipeline đã chọn |
+
+Workflow riêng cho từng dịch vụ: trigger **Contact Tag › Tag added** = `service:<dịch-vụ>`.
+
+---
+
+## Xem thử trên máy
+
+```bash
+npm run dev
+```
+
+Mở `http://localhost:8000`. Form gửi lead **thật** vào GHL qua Worker chạy trên máy. Đặt tên test bắt đầu bằng `test` để dễ xoá.
+
+Chưa muốn deploy gì: `npm run setup -- --no-deploy` rồi `npm run dev`.
+
+---
+
+## Nhiều brand
+
+Mỗi brand (mỗi sub-account GHL) là một bản riêng: chạy lại lệnh cài đặt với tên khác. Mỗi brand có repo, link, Worker và token riêng, không ảnh hưởng nhau.
+
+Tên miền riêng: mỗi repo GitHub Pages gắn được một tên miền (repo › Settings › Pages › Custom domain), rồi chạy lại `npm run setup` và nhập tên miền đó.
+
+---
+
+## Lệnh
+
+| Lệnh | Làm gì |
+|---|---|
+| `npm run setup` | Cài đặt hoặc cập nhật cấu hình |
+| `npm run new-page` | Thêm landing page |
+| `npm run dev` | Xem thử trên máy |
+| `npm run deploy:worker` | Deploy lại Worker sau khi sửa `worker/` |
+| `npm run logs` | Xem log Worker trực tiếp (lead đến, lỗi GHL) |
+
+## Lỗi thường gặp
+
+| Hiện tượng | Cách sửa |
+|---|---|
+| Setup báo token bị từ chối | Token sai sub-account, hoặc thiếu scope ở bảng "Trước khi chạy" |
+| Form báo "couldn't send" | Chạy `npm run logs` rồi gửi lại để xem lỗi |
+| `Origin not allowed` trong log | Trang chạy ở domain chưa khai báo: chạy lại `npm run setup`, nhập domain |
+| Có contact, không có opportunity | Chưa bật Allow Multiple Opportunities, hoặc tên pipeline trong `worker/wrangler.toml` sai |
+| Custom field trống | Token thiếu scope Custom Fields: thêm scope, chạy lại `npm run setup` |
+
+## Cấu trúc
+
+```
+sites/                 mọi thứ được đưa lên GitHub Pages
+  <trang>/             một landing page = một link
+  shared/              form và script dùng chung (không cần sửa)
+templates/page/        trang mẫu cho npm run new-page
+worker/                Cloudflare Worker gọi API GHL
+scripts/               setup, new-page, dev
+```
+
+## Bảo mật
+
+- Token chỉ nằm ở `worker/.dev.vars` (máy mình, đã nằm trong `.gitignore`) và Cloudflare secret.
+- Setup tự dừng nếu `.dev.vars` sắp bị commit.
+- Lộ token: GHL › Private Integrations, tạo lại token, rồi chạy `npm run setup` và nhập token mới.

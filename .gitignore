@@ -1,0 +1,13 @@
+# OS / editor
+.DS_Store
+.vscode/
+.idea/
+
+# Dependencies and Wrangler state
+node_modules/
+.wrangler/
+
+# Secrets: the GHL token lives here locally. Never commit it.
+.dev.vars
+*.dev.vars
+!.dev.vars.example

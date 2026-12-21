@@ -1,0 +1,310 @@
+// Shared helpers for setup, new-page and dev.
+// Node built-ins only, so `npm run setup` works before `npm install`.
+import { spawn } from 'node:child_process';
+import { cpSync, existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { createInterface } from 'node:readline/promises';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+
+export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+export const p = (...parts) => path.join(ROOT, ...parts);
+export const PATHS = {
+  toml: p('worker', 'wrangler.toml'),
+  devVars: p('worker', '.dev.vars'),
+  quoteForm: p('sites', 'shared', 'js', 'quote-form.js'),
+  sites: p('sites'),
+  siteIndex: p('sites', 'index.html'),
+  pageTemplate: p('templates', 'page'),
+};
+
+const WIN = process.platform === 'win32';
+export const NPM = WIN ? 'npm.cmd' : 'npm';
+export const NPX = WIN ? 'npx.cmd' : 'npx';
+
+// ---------- Terminal output ----------
+
+const color = (code) => (s) => (process.stdout.isTTY ? `\x1b[${code}m${s}\x1b[0m` : String(s));
+export const bold = color('1');
+export const dim = color('2');
+export const green = color('32');
+export const yellow = color('33');
+export const red = color('31');
+export const cyan = color('36');
+
+export const step = (n, total, title) => console.log(`\n${bold(cyan(`[${n}/${total}]`))} ${bold(title)}`);
+export const ok = (msg) => console.log(`  ${green('✓')} ${msg}`);
+export const warn = (msg) => console.log(`  ${yellow('!')} ${msg}`);
+export function fail(msg) {
+  console.error(`\n${red('✗')} ${msg}\n`);
+  process.exit(1);
+}
+
+// ---------- Questions ----------
+// Each question can be answered ahead of time with an env var (for scripted runs).
+
+let rl;
+const reader = () => (rl ??= createInterface({ input: process.stdin, output: process.stdout }));
+export function closeReader() {
+  rl?.close();
+  rl = undefined;
+}
+
+export async function ask(question, { def = '', env } = {}) {
+  if (env && process.env[env] !== undefined) return process.env[env].trim();
+  const hint = def ? dim(` [${def}]`) : '';
+  const answer = (await reader().question(`  ${question}${hint}: `)).trim();
+  return answer || def;
+}
+
+export async function confirm(question, { def = true, env } = {}) {
+  const answer = (await ask(`${question} ${dim(def ? '(Y/n)' : '(y/N)')}`, { env })).toLowerCase();
+  return answer ? answer.startsWith('y') || answer.startsWith('c') : def;
+}
+
+/** Numbered choice. Returns the index of the chosen item. */
+export async function choose(question, items, { def = 0, env } = {}) {
+  if (!(env && process.env[env] !== undefined)) {
+    console.log(`  ${question}`);
+    items.forEach((item, i) => console.log(`    ${bold(i)}  ${item}`));
+  }
+  for (;;) {
+    const answer = await ask('Chọn số', { def: String(def), env });
+    const byNumber = Number(answer);
+    if (Number.isInteger(byNumber) && byNumber >= 0 && byNumber < items.length) return byNumber;
+    const byName = items.findIndex((item) => item.toLowerCase() === answer.toLowerCase());
+    if (byName >= 0) return byName;
+    if (env && process.env[env] !== undefined) fail(`${env}="${answer}" không khớp lựa chọn nào.`);
+    warn('Nhập một số trong danh sách.');
+  }
+}
+
+/** Hidden input (nothing is echoed), for the API token. */
+export function askSecret(question, { env } = {}) {
+  if (env && process.env[env]) return Promise.resolve(process.env[env].trim());
+  closeReader(); // raw mode needs stdin to itself
+  const { stdin, stdout } = process;
+  if (!stdin.isTTY) fail(`Hãy chạy trong terminal để nhập ${question}${env ? `, hoặc đặt biến môi trường ${env}` : ''}.`);
+  stdout.write(`  ${question}: `);
+  return new Promise((resolve) => {
+    let value = '';
+    stdin.setRawMode(true);
+    stdin.setEncoding('utf8');
+    stdin.resume();
+    const onData = (chunk) => {
+      for (const ch of chunk.replace(/\x1b\[20[01]~/g, '')) {
+        if (ch === '\r' || ch === '\n' || ch === '\u0004') {
+          stdin.setRawMode(false);
+          stdin.pause();
+          stdin.off('data', onData);
+          stdout.write(`${dim('•'.repeat(Math.min(value.length, 12)))}\n`);
+          resolve(value.trim());
+          return;
+        }
+        if (ch === '\u0003') {
+          stdout.write('\n');
+          process.exit(130);
+        }
+        if (ch === '\u007f' || ch === '\b') value = value.slice(0, -1);
+        else value += ch;
+      }
+    };
+    stdin.on('data', onData);
+  });
+}
+
+// ---------- Processes ----------
+
+/**
+ * Run a command. capture: collect stdout+stderr (and still echo unless echo:false).
+ * input: text written to the command's stdin (e.g. a secret), then stdin is closed.
+ */
+export function run(cmd, args, { capture = false, echo = true, input, cwd = ROOT } = {}) {
+  return new Promise((resolve) => {
+    const child = spawn(cmd, args, {
+      cwd,
+      shell: WIN,
+      stdio: [input === undefined ? 'inherit' : 'pipe', capture ? 'pipe' : 'inherit', capture ? 'pipe' : 'inherit'],
+    });
+    let out = '';
+    if (capture) {
+      child.stdout.on('data', (d) => {
+        out += d;
+        if (echo) process.stdout.write(d);
+      });
+      child.stderr.on('data', (d) => {
+        out += d;
+        if (echo) process.stderr.write(d);
+      });
+    }
+    if (input !== undefined) child.stdin.end(input);
+    child.on('error', (err) => resolve({ code: 127, out: String(err.message) }));
+    child.on('close', (code) => resolve({ code: code ?? 1, out }));
+  });
+}
+
+export const quiet = (cmd, args) => run(cmd, args, { capture: true, echo: false });
+export const wrangler = (args, opts) => run(NPX, ['wrangler', ...args], opts);
+export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ---------- Config files ----------
+
+export const readToml = () => readFileSync(PATHS.toml, 'utf8');
+
+export function tomlGet(text, key) {
+  const m = text.match(new RegExp(`^${key}\\s*=\\s*(.*)$`, 'm'));
+  if (!m) return '';
+  const raw = m[1].trim();
+  if (raw.startsWith('"')) {
+    try {
+      return JSON.parse(raw.match(/^"(?:[^"\\]|\\.)*"/)[0]);
+    } catch {
+      return '';
+    }
+  }
+  if (raw.startsWith("'")) return raw.slice(1, raw.indexOf("'", 1));
+  return raw.replace(/\s+#.*$/, '');
+}
+
+export function tomlSet(text, key, value) {
+  const line = `${key} = ${JSON.stringify(value)}`;
+  const re = new RegExp(`^${key}\\s*=.*$`, 'm');
+  if (re.test(text)) return text.replace(re, () => line);
+  return text.replace(/^\[vars\]\s*$/m, (m) => `${m}\n${line}`);
+}
+
+const PLACEHOLDER_TOKEN = /x{6,}/i;
+
+export function readDevVars() {
+  if (!existsSync(PATHS.devVars)) return {};
+  const vars = {};
+  for (const line of readFileSync(PATHS.devVars, 'utf8').split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Z_][A-Z0-9_]*)\s*=\s*(.*)$/);
+    if (m) vars[m[1]] = m[2].trim().replace(/^"(.*)"$/, '$1');
+  }
+  if (PLACEHOLDER_TOKEN.test(vars.GHL_TOKEN || '')) delete vars.GHL_TOKEN;
+  return vars;
+}
+
+export function writeDevVar(key, value) {
+  let text = existsSync(PATHS.devVars)
+    ? readFileSync(PATHS.devVars, 'utf8')
+    : '# Local secrets for `npm run dev`. Never commit this file.\n';
+  const line = `${key}=${value}`;
+  const re = new RegExp(`^${key}=.*$`, 'm');
+  text = re.test(text) ? text.replace(re, () => line) : `${text.replace(/\n?$/, '\n')}${line}\n`;
+  writeFileSync(PATHS.devVars, text, { mode: 0o600 });
+}
+
+export function setWorkerUrl(url) {
+  const js = readFileSync(PATHS.quoteForm, 'utf8');
+  const next = js.replace(/var WORKER_URL = '[^']*';/, () => `var WORKER_URL = '${url}';`);
+  if (next === js && !js.includes(`'${url}'`)) fail('Không tìm thấy dòng WORKER_URL trong sites/shared/js/quote-form.js');
+  writeFileSync(PATHS.quoteForm, next);
+}
+
+// ---------- GoHighLevel ----------
+
+export async function ghl(token, method, apiPath, body) {
+  const base = process.env.GHL_API_BASE || 'https://services.leadconnectorhq.com';
+  try {
+    const res = await fetch(base + apiPath, {
+      method,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Version: '2021-07-28',
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return { ok: res.ok, status: res.status, data: await res.json().catch(() => ({})) };
+  } catch (err) {
+    return { ok: false, status: 0, data: { message: err.message } };
+  }
+}
+
+// ---------- Pages ----------
+
+export function slug(s) {
+  return String(s || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
+const escHtml = (s) =>
+  String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+/** Landing page folders in sites/ (every folder with an index.html, except shared/). */
+export function listPages() {
+  if (!existsSync(PATHS.sites)) return [];
+  return readdirSync(PATHS.sites)
+    .filter((name) => name !== 'shared' && !name.startsWith('.') && !name.startsWith('_'))
+    .filter((name) => existsSync(path.join(PATHS.sites, name, 'index.html')))
+    .sort();
+}
+
+/** Copy templates/page to sites/<name>/ and fill in the service and phone. */
+export function createPage(name, service, phone) {
+  const dir = path.join(PATHS.sites, name);
+  if (existsSync(dir)) fail(`sites/${name}/ đã có. Chọn tên khác.`);
+  cpSync(PATHS.pageTemplate, dir, { recursive: true });
+
+  const tel = phone.replace(/[^\d+]/g, '');
+  const fill = (text) => {
+    if (!phone) text = text.replace(/ · <a href="tel:\{\{PHONE_TEL\}\}">\{\{PHONE\}\}<\/a>/g, '');
+    return text
+      .replaceAll('{{SERVICE}}', escHtml(service))
+      .replaceAll('{{PHONE_TEL}}', escHtml(tel))
+      .replaceAll('{{PHONE}}', escHtml(phone));
+  };
+  const walk = (folder) => {
+    for (const entry of readdirSync(folder)) {
+      const file = path.join(folder, entry);
+      if (statSync(file).isDirectory()) walk(file);
+      else if (/\.(html|css|js)$/.test(entry)) writeFileSync(file, fill(readFileSync(file, 'utf8')));
+    }
+  };
+  walk(dir);
+  writeSiteIndex();
+  return dir;
+}
+
+/** Rebuild sites/index.html: an internal, noindex list of every landing page. */
+export function writeSiteIndex() {
+  const items = listPages()
+    .map((name) => {
+      const html = readFileSync(path.join(PATHS.sites, name, 'index.html'), 'utf8');
+      const title = (html.match(/<title>([^<]*)<\/title>/i)?.[1] || name).trim();
+      return `      <li><a href="${name}/">${title}</a> <code>/${name}/</code></li>`;
+    })
+    .join('\n');
+  writeFileSync(
+    PATHS.siteIndex,
+    `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Landing pages</title>
+<style>
+  body { margin: 0 auto; max-width: 720px; padding: 48px 20px; font: 16px/1.6 system-ui, sans-serif; color: #141820; }
+  li { margin: 6px 0; }
+  code { color: #5b6472; font-size: 0.875em; }
+</style>
+</head>
+<body>
+  <h1>Landing pages</h1>
+  <!-- Generated by scripts (npm run new-page). Do not edit by hand. -->
+  <ul>
+${items || '      <li>No pages yet. Run <code>npm run new-page</code>.</li>'}
+  </ul>
+</body>
+</html>
+`,
+  );
+}

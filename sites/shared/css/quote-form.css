@@ -1,0 +1,156 @@
+/* Quote form rendered by shared/js/quote-form.js into <div data-quote-form>.
+   Restyle it from your page CSS by overriding the --qf-* variables, for example:
+     .ldp-qf { --qf-accent: #e11d48; --qf-bg: #111; --qf-fg: #fff; --qf-field: #1b1b1b; } */
+.ldp-qf {
+  --qf-bg: #ffffff;
+  --qf-fg: #141820;
+  --qf-muted: #5b6472;
+  --qf-line: #d6dbe2;
+  --qf-field: #ffffff;
+  --qf-accent: #0e7490;
+  --qf-accent-fg: #ffffff;
+  --qf-err: #c0262d;
+  --qf-radius: 10px;
+
+  container-type: inline-size;
+  padding: clamp(20px, 3vw, 32px);
+  border-radius: calc(var(--qf-radius) * 1.6);
+  background: var(--qf-bg);
+  color: var(--qf-fg);
+  box-shadow:
+    0 0 0 1px var(--qf-line),
+    0 24px 48px -32px rgba(0, 0, 0, 0.35);
+  font: inherit;
+}
+.ldp-qf *,
+.ldp-qf *::before,
+.ldp-qf *::after {
+  box-sizing: border-box;
+}
+.ldp-qf [hidden] {
+  display: none !important;
+}
+.ldp-qf__intro {
+  margin: 0 0 18px;
+  font-size: 0.9375rem;
+  color: var(--qf-muted);
+}
+.ldp-qf__grid {
+  display: grid;
+  gap: 14px 16px;
+}
+@container (min-width: 440px) {
+  .ldp-qf__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.ldp-qf__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.ldp-qf__label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.ldp-qf__label small {
+  font-size: inherit;
+  font-weight: 400;
+  color: var(--qf-muted);
+}
+.ldp-qf__input {
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: var(--qf-radius);
+  background: var(--qf-field);
+  box-shadow: inset 0 0 0 1px var(--qf-line);
+  color: inherit;
+  font: inherit;
+  font-size: 1rem;
+  transition: box-shadow 0.15s ease;
+}
+.ldp-qf__input::placeholder {
+  color: var(--qf-muted);
+  opacity: 0.8;
+}
+.ldp-qf__input:focus-visible {
+  outline: none;
+  box-shadow:
+    inset 0 0 0 1px var(--qf-accent),
+    0 0 0 3px color-mix(in srgb, var(--qf-accent) 25%, transparent);
+}
+.ldp-qf__input[aria-invalid="true"] {
+  box-shadow: inset 0 0 0 1px var(--qf-err);
+}
+.ldp-qf__error,
+.ldp-qf__status {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--qf-err);
+}
+.ldp-qf__status:not(:empty) {
+  margin-top: 14px;
+}
+/* Honeypot: off-screen, not display:none, so simple bots still fill it in. */
+.ldp-qf__hp {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.ldp-qf__submit {
+  width: 100%;
+  min-height: 52px;
+  margin-top: 22px;
+  padding: 14px 20px;
+  border: 0;
+  border-radius: var(--qf-radius);
+  background: var(--qf-accent);
+  color: var(--qf-accent-fg);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: filter 0.15s ease;
+}
+.ldp-qf__submit:hover {
+  filter: brightness(1.08);
+}
+.ldp-qf__submit:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--qf-accent) 40%, transparent);
+  outline-offset: 2px;
+}
+.ldp-qf__submit:disabled {
+  opacity: 0.7;
+  cursor: progress;
+}
+.ldp-qf__foot {
+  margin: 14px 0 0;
+  font-size: 0.8125rem;
+  color: var(--qf-muted);
+  text-align: center;
+}
+.ldp-qf__foot a {
+  color: var(--qf-accent);
+  font-weight: 600;
+}
+.ldp-qf__done {
+  padding-block: 24px;
+  text-align: center;
+}
+.ldp-qf__done:focus {
+  outline: none;
+}
+.ldp-qf__done-title {
+  margin: 0 0 8px;
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+.ldp-qf__done .ldp-qf__intro {
+  margin: 0;
+}

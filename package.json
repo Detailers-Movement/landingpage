@@ -1,0 +1,19 @@
+{
+  "name": "ldp-template",
+  "private": true,
+  "type": "module",
+  "description": "Landing pages on GitHub Pages with quote forms that send leads to GoHighLevel through a Cloudflare Worker.",
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "new-page": "node scripts/new-page.mjs",
+    "dev": "node scripts/dev.mjs",
+    "deploy:worker": "wrangler deploy --config worker/wrangler.toml",
+    "logs": "wrangler tail --config worker/wrangler.toml"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

@@ -1,0 +1,23 @@
+# Cloudflare Worker: nhận form từ landing page, gửi lead vào GoHighLevel.
+# `npm run setup` điền các giá trị dưới đây. Sửa tay cũng được, rồi chạy `npm run deploy:worker`.
+name = "ldp-quotes"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+# ID sub-account GHL (trong URL: app.gohighlevel.com/v2/location/<ID>/...)
+GHL_LOCATION_ID = ""
+# Tag gắn cho mọi lead, dùng làm trigger workflow trong GHL
+LEAD_TAG = "web-lead"
+# Domain được phép gửi form: có https://, không có / cuối, cách nhau bằng dấu phẩy
+ALLOWED_ORIGINS = "http://localhost:8000"
+# Tên pipeline đúng như trong GHL › Opportunities. Trống = không tạo opportunity
+GHL_PIPELINE = ""
+# Tên stage cho lead mới. Trống = stage đầu tiên của pipeline
+GHL_STAGE = ""
+# Giá trị opportunity theo tên dịch vụ (đúng bằng data-service trên form), ví dụ {"Ceramic Coating":900}
+SERVICE_PRICES = '{}'
+
+# GHL_TOKEN KHÔNG để ở đây:
+#   máy mình:   worker/.dev.vars   (setup tự ghi, đã nằm trong .gitignore)
+#   Cloudflare: npx wrangler secret put GHL_TOKEN --config worker/wrangler.toml   (setup tự chạy)
