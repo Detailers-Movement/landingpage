@@ -30,7 +30,7 @@ Token GHL giữ kín như mật khẩu: không gửi qua chat, không dán vào 
 ## Một lệnh để cài đặt
 
 ```bash
-npx degit Detailers-Movement/ldp-template my-brand && cd my-brand && npm run setup
+npx degit Detailers-Movement/landingpage my-brand && cd my-brand && npm run setup
 ```
 
 Đổi `my-brand` thành tên brand. Setup hỏi Location ID và token, rồi tự làm hết:

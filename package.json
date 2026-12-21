@@ -1,5 +1,5 @@
 {
-  "name": "ldp-template",
+  "name": "landingpage",
   "private": true,
   "type": "module",
   "description": "Landing pages on GitHub Pages with quote forms that send leads to GoHighLevel through a Cloudflare Worker.",
