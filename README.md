@@ -33,7 +33,7 @@ Token GHL giữ kín như mật khẩu: không gửi qua chat, không dán vào 
 npx degit Detailers-Movement/landingpage landingpage && cd landingpage && npm run setup
 ```
 
-Không cần tự đặt tên. Setup hỏi Location ID và token, lấy **tên brand từ sub-account trên GHL**, rồi dùng tên đó cho repo, Worker, thư mục và trang. Ví dụ sub-account `Renowned Detailing` thành repo `renowned-detailing`, Worker `renowned-detailing-quotes`. Token thiếu scope View Locations thì setup hỏi tên brand.
+Không cần tự đặt tên. Setup hỏi Location ID và token, lấy **tên brand từ sub-account trên GHL**, rồi đề xuất tên đó làm tên repo GitHub (Enter để dùng, hoặc gõ tên khác). Thư mục `landingpage` tự đổi thành đúng tên repo đã nhập, Worker thành `<repo>-quotes`, trang hiện tên brand. Ví dụ sub-account `Renowned Detailing`: repo và thư mục `renowned-detailing`, Worker `renowned-detailing-quotes`. Token thiếu scope View Locations thì setup hỏi tên brand.
 
 ```
 [1/6] Cài thư viện
