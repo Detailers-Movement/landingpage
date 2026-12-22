@@ -70,6 +70,8 @@ Mỗi thư mục trong `sites/` là một link riêng, tự hiện trong trang d
 
 Mỗi trang chạy được ở một domain riêng, ví dụ `ceramicpro.com` mở thẳng `sites/ceramic-coating/`. Worker trên Cloudflare phục vụ trang ở domain đó (miễn phí, không giới hạn số domain). Link GitHub Pages vẫn chạy song song.
 
+Thử trước khi mua domain: `npm run domain <trang> <worker>.<subdomain>.workers.dev` (địa chỉ Worker setup in ra). Địa chỉ đó mở thẳng trang, như domain thật. Mỗi Worker chỉ có một địa chỉ workers.dev, nên chỉ thử được một trang.
+
 1. Mua domain ở đâu cũng được.
 2. Thêm domain vào **cùng tài khoản Cloudflare** với Worker: dash.cloudflare.com › **Add a domain** › gói Free. Ở nơi mua domain, đổi nameserver sang 2 nameserver Cloudflare đưa. Chờ Cloudflare báo **Active**.
 3. Gắn domain cho trang:

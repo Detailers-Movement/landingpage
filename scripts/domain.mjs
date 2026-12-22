@@ -5,6 +5,7 @@
  *   npm run domain                                  asks for the page and the domain
  *   npm run domain ceramic-coating ceramicpro.com
  *   npm run domain -- --remove ceramicpro.com       take a domain off again
+ *   npm run domain ceramic-coating <worker>.<sub>.workers.dev   try it before buying a domain
  *
  * The domain has to be in the same Cloudflare account first (dash.cloudflare.com › Add a domain,
  * then change the nameservers where the domain was bought). Cloudflare then creates the DNS record
@@ -61,7 +62,7 @@ if (removing) {
 
   // Visitors type both brand.com and www.brand.com: serve the page on both.
   const hosts = [host];
-  const other = host.startsWith('www.') ? host.slice(4) : isApex(host) ? `www.${host}` : '';
+  const other = host.endsWith('.workers.dev') ? '' : host.startsWith('www.') ? host.slice(4) : isApex(host) ? `www.${host}` : '';
   if (other && (domainArg || (await confirm(`Gắn cả ${other}?`)))) hosts.push(other);
 
   for (const h of hosts) {
@@ -78,8 +79,10 @@ toml = tomlSet(toml, 'PAGE_DOMAINS', JSON.stringify(domains));
 toml = tomlSet(toml, 'ALLOWED_ORIGINS', origins.join(','));
 toml = toml.replace(/^routes\s*=.*\n/m, '');
 const hosts = Object.keys(domains);
-if (hosts.length) {
-  const routes = `routes = [${hosts.map((h) => `{ pattern = "${h}", custom_domain = true }`).join(', ')}]\n`;
+// The Worker's own workers.dev address needs no route: it is mapped to a page without buying a domain.
+const custom = hosts.filter((h) => !h.endsWith('.workers.dev'));
+if (custom.length) {
+  const routes = `routes = [${custom.map((h) => `{ pattern = "${h}", custom_domain = true }`).join(', ')}]\n`;
   toml = toml.replace(/^(compatibility_date\s*=.*\n)/m, (m) => m + routes);
 }
 writeFileSync(PATHS.toml, toml);
