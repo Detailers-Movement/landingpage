@@ -150,11 +150,12 @@ const PAGE = `<!DOCTYPE html>
   <p class="hint">Lưu xong, đưa lên mạng: <code>npm run deploy -- "Update tracking"</code></p>
 </main>
 <script>
+(function () {
   var key = new URLSearchParams(location.search).get('key');
   var api = function (p) { return p + '?key=' + key; };
   var data = { all: '', pages: {} };
   var $ = function (id) { return document.getElementById(id); };
-  var status = function (text, cls) { $('status').textContent = text; $('status').className = cls || ''; };
+  var setStatus = function (text, cls) { $('status').textContent = text; $('status').className = cls || ''; };
 
   fetch(api('/api')).then(function (r) { return r.json(); }).then(function (d) {
     data = d;
@@ -172,20 +173,21 @@ const PAGE = `<!DOCTYPE html>
 
   $('page').addEventListener('change', function () { $('one').value = data.pages[this.value] || ''; });
   $('one').addEventListener('input', function () { if ($('page').value) data.pages[$('page').value] = this.value; });
-  $('all').addEventListener('input', function () { data.all = this.value; status(''); });
+  $('all').addEventListener('input', function () { data.all = this.value; setStatus(''); });
 
   $('save').addEventListener('click', function () {
-    status('Đang lưu…');
+    setStatus('Đang lưu…');
     fetch(api('/api'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) })
       .then(function (r) { return r.json(); })
-      .then(function (d) { d.ok ? status('Đã lưu vào các trang.', 'ok') : status('Lỗi: ' + d.error, 'err'); })
-      .catch(function () { status('Không lưu được: cửa sổ terminal đã tắt?', 'err'); });
+      .then(function (d) { d.ok ? setStatus('Đã lưu vào các trang.', 'ok') : setStatus('Lỗi: ' + d.error, 'err'); })
+      .catch(function () { setStatus('Không lưu được: cửa sổ terminal đã tắt?', 'err'); });
   });
   $('done').addEventListener('click', function () {
     fetch(api('/api/done'), { method: 'POST' }).finally(function () {
       document.body.innerHTML = '<main><h1>Đã đóng</h1><p class="sub">Quay lại terminal. Có thể đóng tab này.</p></main>';
     });
   });
+})();
 </script>
 </body>
 </html>`;
