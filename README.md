@@ -149,7 +149,8 @@ Tên miền riêng: mỗi repo GitHub Pages gắn được một tên miền (re
 | Setup dừng ở bước Cloudflare | Đọc dòng **Cách sửa** setup in ra (mạng, email chưa xác minh, chưa có subdomain workers.dev, thiếu quyền...), sửa rồi chạy lại `npm run setup` |
 | Email có nhiều tài khoản Cloudflare | Setup hỏi chọn tài khoản và ghi `account_id` vào `worker/wrangler.toml`. Muốn đổi: xoá dòng đó, chạy lại setup |
 | Đăng nhập nhầm tài khoản Cloudflare | `npx wrangler logout`, rồi chạy lại `npm run setup` |
-| Setup báo token bị từ chối | Token sai sub-account, hoặc thiếu scope ở bảng "Trước khi chạy" |
+| Setup báo token bị từ chối | Token đã bị xóa/tạo lại trong GHL, sai sub-account, hoặc thiếu scope ở bảng "Trước khi chạy". Setup hỏi lại: dán token mới (GHL › Settings › Private Integrations) |
+| Repo GitHub cũ đã bị xóa | Setup tự bỏ liên kết cũ và tạo repo mới khi chạy lại `npm run setup` |
 | Form báo "couldn't send" | Chạy `npm run logs` rồi gửi lại để xem lỗi |
 | `Origin not allowed` trong log | Trang chạy ở domain chưa khai báo: chạy lại `npm run setup`, nhập domain |
 | Có contact, không có opportunity | Chưa bật Allow Multiple Opportunities, hoặc tên pipeline trong `worker/wrangler.toml` sai |

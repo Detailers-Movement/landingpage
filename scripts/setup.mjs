@@ -114,23 +114,51 @@ if (skip(2)) {
   ({ location, brand, pipeline = '' } = saved);
   ok(`Đã xong lần trước: ${bold(brand)}, Location ID ${location}${pipeline ? `, pipeline "${pipeline}"` : ''}`);
 } else {
-  location = await ask('Location ID', { def: saved.location || tomlGet(toml, 'GHL_LOCATION_ID'), env: 'SETUP_LOCATION' });
-  if (!/^[A-Za-z0-9]{10,}$/.test(location)) {
-    fail('Location ID không hợp lệ. Lấy trong thanh địa chỉ GHL: app.gohighlevel.com/v2/location/<ID>/...');
-  }
+  // A wrong answer is asked again instead of ending setup. Scripted runs (answers in env vars) stop.
+  const scripted = (name) => process.env[name] !== undefined;
+  const askLocation = async (def) => {
+    for (;;) {
+      const id = await ask('Location ID', { def, env: 'SETUP_LOCATION' });
+      if (/^[A-Za-z0-9]{10,}$/.test(id)) return id;
+      const msg = 'Location ID không hợp lệ. Lấy trong thanh địa chỉ GHL: app.gohighlevel.com/v2/location/<ID>/...';
+      if (scripted('SETUP_LOCATION')) fail(msg);
+      warn(msg);
+      def = '';
+    }
+  };
+  location = await askLocation(saved.location || tomlGet(toml, 'GHL_LOCATION_ID'));
 
   if (token && !(await confirm('Dùng token đã lưu trong worker/.dev.vars?', { env: 'SETUP_REUSE_TOKEN' }))) token = '';
-  if (!token) token = await askSecret('Token GHL (pit-..., không hiện khi gõ)', { env: 'GHL_TOKEN' });
-  if (!token) fail('Chưa nhập token.');
+  let fromFile = Boolean(token);
+  let pipelinesRes;
+  for (let tries = 1; ; tries++) {
+    if (!token) token = await askSecret('Token GHL (pit-..., không hiện khi gõ)', { env: 'GHL_TOKEN' });
+    if (!token) {
+      if (scripted('GHL_TOKEN') || tries >= 5) fail('Chưa nhập token.');
+      warn('Chưa nhập token.');
+      continue;
+    }
+    pipelinesRes = await ghl(token, 'GET', `/opportunities/pipelines?locationId=${encodeURIComponent(location)}`);
+    const { status, data } = pipelinesRes;
+    if (pipelinesRes.ok) break;
+    if (status === 0) fail(`Không kết nối được GHL (${data.message}). Kiểm tra mạng rồi chạy lại.`);
+    if (status !== 401 && status !== 403) fail(`GHL trả lỗi ${status}: ${JSON.stringify(data)}`);
 
-  const pipelinesRes = await ghl(token, 'GET', `/opportunities/pipelines?locationId=${encodeURIComponent(location)}`);
-  if (pipelinesRes.status === 401 || pipelinesRes.status === 403) {
-    fail(
-      `GHL từ chối token (${pipelinesRes.status}: ${pipelinesRes.data.message || 'unauthorized'}).\n` +
-        `  Kiểm tra: token đúng sub-account có Location ID ${location}, và có scope: ${SCOPES}.`,
-    );
+    const why = `GHL từ chối (${status}: ${data.message || 'unauthorized'})`;
+    if (scripted('GHL_TOKEN') || tries >= 5) {
+      fail(`${why}.\n  Kiểm tra: token đúng sub-account có Location ID ${location}, và có scope: ${SCOPES}.`);
+    }
+    if (status === 401) {
+      // The usual cause on a second run: the integration was deleted or its token regenerated in GHL.
+      warn(fromFile ? `${why}: token đã lưu trong worker/.dev.vars không còn dùng được (đã bị xóa hoặc tạo lại trong GHL).` : `${why}: token sai hoặc đã bị xóa.`);
+    } else {
+      warn(`${why}: token không thuộc sub-account có Location ID ${location}, hoặc thiếu scope: ${SCOPES}.`);
+      location = await askLocation(location); // Enter keeps it; a typo in the ID gives the same error
+    }
+    console.log(dim('  Lấy token ở GHL › Settings › Private Integrations (tạo mới nếu đã mất), rồi dán vào đây.'));
+    token = '';
+    fromFile = false;
   }
-  if (!pipelinesRes.ok) fail(`GHL trả lỗi ${pipelinesRes.status}: ${JSON.stringify(pipelinesRes.data)}`);
   ok('Token và Location ID hợp lệ');
 
   writeDevVar('GHL_TOKEN', token);
@@ -181,7 +209,15 @@ let gh = null; // { owner, repo, hasRemote }
 const remoteRepo = async () => {
   const remote = (await quiet('git', ['remote', 'get-url', 'origin'])).out.trim();
   const m = remote.match(/github\.com[:/]([^/]+)\/([^/]+?)(?:\.git)?$/);
-  return m ? { owner: m[1], repo: m[2], hasRemote: true } : null;
+  if (!m) return null;
+  // The repo may have been deleted on GitHub: pushing there would fail. Drop the link and make a new one.
+  const view = await quiet('gh', ['repo', 'view', `${m[1]}/${m[2]}`, '--json', 'name']);
+  if (view.code !== 0 && /could not resolve|not found|404/i.test(view.out)) {
+    warn(`Repo ${m[1]}/${m[2]} không còn trên GitHub (đã bị xóa?). Bỏ liên kết cũ, sẽ tạo repo mới.`);
+    await quiet('git', ['remote', 'remove', 'origin']);
+    return null;
+  }
+  return { owner: m[1], repo: m[2], hasRemote: true };
 };
 
 // GitHub was skipped last time (no gh login) but is wanted now: ask again, and redo the domains in step 4.
