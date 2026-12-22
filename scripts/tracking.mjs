@@ -3,7 +3,7 @@
  * Head tracking code (Google tag, GTM, Meta Pixel, GHL tracking...), like GHL's
  * Settings › Tracking & scripts › Head tracking code. Each landing page has its own tracking.
  *
- *   npm run tracking                  opens a window (Edge/Chrome app mode) with input boxes: pick a landing
+ *   npm run tracking                  opens a window (Playwright: Edge/Chrome app mode) with input boxes: pick a landing
  *                                     page, paste its code, Save writes it into that page's <head>
  *   npm run tracking -- window-tint   the same, with that page already picked
  *   npm run tracking -- --sync        only writes templates/head-code.html into every page again
@@ -14,7 +14,6 @@
  */
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync } from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -33,10 +32,10 @@ const PORT = 8100;
 export function editTracking({ page } = {}) {
   closeReader();
   const key = randomBytes(16).toString('hex'); // only the page we open can save
-  const url = `http://localhost:${PORT}/?key=${key}${page ? `&page=${encodeURIComponent(page)}` : ''}`;
+  const query = `?key=${key}${page ? `&page=${encodeURIComponent(page)}` : ''}`;
 
   return new Promise((done) => {
-    let win = null;
+    let app = null; // the Playwright window
     let finished = false;
     let open = 0; // editor windows connected to /events
     let closeTimer;
@@ -46,11 +45,12 @@ export function editTracking({ page } = {}) {
       clearTimeout(closeTimer);
       if (server.listening) server.close();
       server.closeAllConnections?.();
-      if (win && win.exitCode === null) win.kill(); // "Xong" also closes the app window
-      done();
+      // "Xong" also closes the window. Wait for it (at most 3 s), so it is gone before the terminal goes on.
+      const closing = app ? app.close().catch(() => {}) : null;
+      Promise.race([closing, new Promise((r) => setTimeout(r, 3000))]).then(() => done());
     };
     const server = http.createServer(async (req, res) => {
-      const u = new URL(req.url, `http://localhost:${PORT}`);
+      const u = new URL(req.url, 'http://localhost');
       const send = (status, type, body) => {
         res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store' });
         res.end(body);
@@ -98,63 +98,60 @@ export function editTracking({ page } = {}) {
       send(404, 'text/plain', 'Not found');
     });
 
+    // Port 8100, or any free port when another editor still holds it.
+    let retried = false;
     server.on('error', (err) => {
-      warn(err.code === 'EADDRINUSE' ? `Cổng ${PORT} đang bận: đóng cửa sổ "npm run tracking" khác rồi chạy lại.` : err.message);
+      if (err.code === 'EADDRINUSE' && !retried) {
+        retried = true;
+        return server.listen(0, '127.0.0.1');
+      }
+      warn(err.message);
       resolve();
     });
-    server.listen(PORT, '127.0.0.1', () => {
+    server.listen(PORT, '127.0.0.1');
+    server.on('listening', async () => {
+      const url = `http://localhost:${server.address().port}/${query}`;
       console.log(`\n  Ô nhập mã tracking: ${cyan(url)}`);
       console.log(dim('  Dán code, bấm Lưu, rồi bấm Xong hoặc đóng cửa sổ để quay lại terminal.\n'));
       if (process.env.TRACKING_NO_BROWSER) return;
-      win = openAppWindow(url);
-      if (!win) return openBrowser(url);
-      win.on('error', () => openBrowser(url));
+      app = await openAppWindow(url);
+      if (!app) return openBrowser(url);
+      app.on('close', resolve); // the window was closed
     });
     process.once('SIGINT', resolve);
   });
 }
 
-/** Edge or Chrome, for an app window. null when neither is installed. */
-function appBrowser() {
-  const env = process.env;
-  const list =
-    process.platform === 'win32'
-      ? [
-          `${env['ProgramFiles(x86)']}\\Microsoft\\Edge\\Application\\msedge.exe`,
-          `${env.ProgramFiles}\\Microsoft\\Edge\\Application\\msedge.exe`,
-          `${env.ProgramFiles}\\Google\\Chrome\\Application\\chrome.exe`,
-          `${env['ProgramFiles(x86)']}\\Google\\Chrome\\Application\\chrome.exe`,
-          `${env.LOCALAPPDATA}\\Google\\Chrome\\Application\\chrome.exe`,
-        ]
-      : process.platform === 'darwin'
-        ? [
-            '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-            '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
-            '/Applications/Chromium.app/Contents/MacOS/Chromium',
-          ]
-        : ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/microsoft-edge'];
-  return list.find((file) => !file.includes('undefined') && existsSync(file)) || null;
-}
-
-/** The editor as its own window. Its own profile folder keeps it apart from the person's browser. */
-function openAppWindow(url) {
-  const exe = appBrowser();
-  if (!exe) return null;
+/**
+ * The editor as its own app window, opened with Playwright: Edge or Chrome already on this computer
+ * (playwright-core, no browser download), in app mode (no address bar, no tabs) with its own profile
+ * folder. Returns the Playwright browser context, or null when it cannot (then: the default browser).
+ */
+async function openAppWindow(url) {
+  let chromium;
   try {
-    return spawn(
-      exe,
-      [
-        `--app=${url}`,
-        `--user-data-dir=${path.join(os.tmpdir(), 'landingpage-tracking-window')}`,
-        '--window-size=960,920',
-        '--no-first-run',
-        '--no-default-browser-check',
-      ],
-      { stdio: 'ignore' },
-    );
+    ({ chromium } = await import('playwright-core'));
   } catch {
+    warn('Chưa có playwright-core (chạy npm install): mở bằng trình duyệt mặc định.');
     return null;
   }
+  for (const channel of ['msedge', 'chrome']) {
+    try {
+      const app = await chromium.launchPersistentContext(path.join(os.tmpdir(), 'landingpage-tracking-window'), {
+        channel,
+        headless: false,
+        viewport: null, // the page follows the window size
+        args: [`--app=${url}`, '--window-size=960,920'],
+        ignoreDefaultArgs: ['--enable-automation'], // no "controlled by automated software" bar
+      });
+      // Playwright also opens a blank window: keep only the editor.
+      for (const p of app.pages()) if (!p.url().startsWith(url.split('?')[0])) await p.close().catch(() => {});
+      return app;
+    } catch {
+      // This browser is not installed: try the next one.
+    }
+  }
+  return null;
 }
 
 /** Fallback: a tab in the default browser. */

@@ -85,7 +85,8 @@ setFailHint(
 // ---------------------------------------------------------------- 1. Dependencies
 step(1, TOTAL, 'Cài thư viện');
 if (Number(process.versions.node.split('.')[0]) < 18) fail('Cần Node.js 18 trở lên: https://nodejs.org');
-if (!existsSync(p('node_modules', 'wrangler'))) {
+// playwright-core opens the tracking window (npm run tracking); older copies may lack it.
+if (!existsSync(p('node_modules', 'wrangler')) || !existsSync(p('node_modules', 'playwright-core'))) {
   const r = await run(NPM, ['install', '--no-fund', '--no-audit']);
   if (r.code) fail('npm install không thành công. Xem lỗi ở trên.');
 }
