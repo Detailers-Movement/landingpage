@@ -27,6 +27,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+      # List every page folder in sites/ on the index, however the page was added.
+      - name: Build page list
+        run: node -e "import('./scripts/lib.mjs').then((m) => m.writeSiteIndex())"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: sites
