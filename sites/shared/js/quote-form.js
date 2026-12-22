@@ -160,6 +160,17 @@
     done.focus();
   }
 
+  // Conversion event for the tracking code in <head> (npm run tracking). Does nothing without it.
+  function trackLead(service) {
+    try {
+      (window.dataLayer = window.dataLayer || []).push({ event: 'quote_form_submit', service: service, landing_page: landingPage() });
+      if (typeof window.gtag === 'function') window.gtag('event', 'generate_lead', { service: service });
+      if (typeof window.fbq === 'function') window.fbq('track', 'Lead', { content_name: service });
+    } catch (e) {
+      // Tracking must never break the form.
+    }
+  }
+
   function initForm(form, service, phone) {
     var btn = form.querySelector('.ldp-qf__submit');
     var status = form.querySelector('.ldp-qf__status');
@@ -189,7 +200,10 @@
       status.textContent = '';
 
       post(data)
-        .then(function () { showDone(form, data.name); })
+        .then(function () {
+          showDone(form, data.name);
+          trackLead(service);
+        })
         .catch(function (err) {
           console.error('[quote-form]', err);
           status.textContent =

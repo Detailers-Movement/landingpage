@@ -114,6 +114,23 @@ Widget nặng (vd. Elfsight reviews): dùng `<div class="elfsight-app-..." data-
 
 ---
 
+## Mã tracking trong `<head>` (Google, Facebook Pixel, GHL...)
+
+Giống **Tracking & scripts › Head tracking code** của funnel GHL. **Mỗi landing page có tracking riêng.**
+
+```bash
+npm run tracking                  # chọn trang trong danh sách
+npm run tracking -- detailing     # mở sẵn trang detailing
+```
+
+Lệnh mở một trang trên máy: chọn landing page, dán code của trang đó (Google tag `G-...`, Google Tag Manager, Meta Pixel, GHL tracking), bấm **Lưu**, rồi **Xong**. Code nằm trong `<head>` của đúng trang đó, giữa `<!-- tracking:page -->` và `<!-- tracking:end -->` (sửa tay ở đó cũng được). Đưa lên mạng: `npm run deploy -- "Update tracking"`.
+
+`npm run setup` hỏi bước này ở cuối, `npm run new-page` hỏi cho trang vừa tạo. Ô **Dùng chung cho tất cả trang** (tuỳ chọn, thường để trống, lưu ở `templates/head-code.html`) chỉ dùng khi một mã phải có trên mọi trang.
+
+Khi khách gửi form thành công, form tự gửi sự kiện cho tracking của trang: `generate_lead` (Google tag), `Lead` (Meta Pixel), `quote_form_submit` (GTM dataLayer).
+
+---
+
 ## Lead hiện trong GHL thế nào
 
 | Chỗ | Nội dung |
@@ -154,6 +171,7 @@ Tên miền riêng: xem mục "Domain riêng cho từng trang".
 |---|---|
 | `npm run setup` | Cài đặt hoặc cập nhật cấu hình |
 | `npm run new-page` | Thêm landing page |
+| `npm run tracking` | Thêm/sửa mã tracking riêng từng trang (Google, Pixel, GHL...) |
 | `npm run dev` | Xem thử trên máy |
 | `npm run deploy` | Đưa mọi thay đổi lên mạng: commit, push GitHub, deploy Worker nếu có domain riêng |
 | `npm run domain` | Gắn domain riêng cho một trang (`-- --remove <domain>` để gỡ) |

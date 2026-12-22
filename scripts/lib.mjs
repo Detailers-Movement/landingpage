@@ -15,6 +15,7 @@ export const PATHS = {
   sites: p('sites'),
   siteIndex: p('sites', 'index.html'),
   pageTemplate: p('templates', 'page'),
+  headCode: p('templates', 'head-code.html'),
   state: p('.setup-state.json'),
 };
 
@@ -380,9 +381,66 @@ export function createPage(name, service, phone, brand) {
     }
   };
   walk(dir);
+  writePageHeadCode(name, { all: readHeadCode() });
   writeSiteIndex();
   return dir;
 }
+
+// ---------- Head tracking code ----------
+// Like GHL's "Head tracking code": code for every page lives in templates/head-code.html, code for one
+// page lives in that page. Both are written between these markers, just before </head>.
+// Edit them with `npm run tracking` (a page with input boxes), or by hand between the markers.
+
+const HEAD_ALL = '<!-- tracking:all (every page, edit with npm run tracking) -->';
+const HEAD_PAGE = '<!-- tracking:page (this page only) -->';
+const HEAD_END = '<!-- tracking:end -->';
+const HEAD_BLOCK = /[ \t]*<!-- tracking:all[^>]*-->([\s\S]*?)<!-- tracking:page[^>]*-->([\s\S]*?)<!-- tracking:end -->(?:\r?\n)?/;
+
+const trimCode = (code) => String(code ?? '').replace(/\r\n/g, '\n').trim();
+
+export function readHeadCode() {
+  return existsSync(PATHS.headCode) ? trimCode(readFileSync(PATHS.headCode, 'utf8')) : '';
+}
+
+export function writeHeadCode(code) {
+  writeFileSync(PATHS.headCode, `${trimCode(code)}\n`);
+}
+
+/** The code in a page's own tracking:page block ('' when it has none). */
+export function readPageHeadCode(name) {
+  const html = readFileSync(path.join(PATHS.sites, name, 'index.html'), 'utf8');
+  return trimCode(html.match(HEAD_BLOCK)?.[2]);
+}
+
+/**
+ * Rewrite a page's tracking block. all: code for every page; page: this page's own code
+ * (left as it is when undefined). Adds the block before </head> when the page has none.
+ */
+export function writePageHeadCode(name, { all, page } = {}) {
+  const file = path.join(PATHS.sites, name, 'index.html');
+  const html = readFileSync(file, 'utf8');
+  const current = html.match(HEAD_BLOCK);
+  const allCode = trimCode(all ?? current?.[1]);
+  const pageCode = trimCode(page ?? current?.[2]);
+  const eol = html.includes('\r\n') ? '\r\n' : '\n'; // keep the file's own line endings (Windows: CRLF)
+  const block = [HEAD_ALL, allCode, HEAD_PAGE, pageCode, HEAD_END]
+    .filter((s, i) => s || i % 2 === 0)
+    .join('\n')
+    .replace(/\n/g, eol) + eol;
+  let next;
+  if (current) next = html.replace(HEAD_BLOCK, () => block);
+  else if (/<\/head>/i.test(html)) next = html.replace(/<\/head>/i, (m) => `${block}${m}`);
+  else return false;
+  if (next !== html) writeFileSync(file, next);
+  return true;
+}
+
+/** Write the shared code into every page; pages keep their own code. Returns pages without </head>. */
+export function syncHeadCode() {
+  const all = readHeadCode();
+  return listPages().filter((name) => !writePageHeadCode(name, { all }));
+}
+
 
 /** Rebuild sites/index.html: an internal, noindex list of every landing page. */
 export function writeSiteIndex() {
