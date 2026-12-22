@@ -61,10 +61,26 @@ npm run new-page
 Trả lời tên dịch vụ (vd. `Paint Correction`) và số điện thoại. Lệnh tạo `sites/paint-correction/` có sẵn form. Đưa lên mạng:
 
 ```bash
-git add -A && git commit -m "Add paint correction" && git push
+npm run deploy -- "Add paint correction"
 ```
 
-Mỗi thư mục trong `sites/` là một link riêng. Tất cả dùng chung một Worker.
+Mỗi thư mục trong `sites/` là một link riêng, tự hiện trong trang danh sách. Tất cả dùng chung một Worker.
+
+## Domain riêng cho từng trang
+
+Mỗi trang chạy được ở một domain riêng, ví dụ `ceramicpro.com` mở thẳng `sites/ceramic-coating/`. Worker trên Cloudflare phục vụ trang ở domain đó (miễn phí, không giới hạn số domain). Link GitHub Pages vẫn chạy song song.
+
+1. Mua domain ở đâu cũng được.
+2. Thêm domain vào **cùng tài khoản Cloudflare** với Worker: dash.cloudflare.com › **Add a domain** › gói Free. Ở nơi mua domain, đổi nameserver sang 2 nameserver Cloudflare đưa. Chờ Cloudflare báo **Active**.
+3. Gắn domain cho trang:
+
+```bash
+npm run domain ceramic-coating ceramicpro.com
+```
+
+Lệnh gắn cả `ceramicpro.com` và `www.ceramicpro.com`, cho phép form gửi từ domain đó, rồi deploy Worker. Cloudflare tự tạo DNS và HTTPS (lần đầu vài phút). Gỡ: `npm run domain -- --remove ceramicpro.com`.
+
+Sau đó sửa trang xong chỉ cần `npm run deploy`: lệnh push GitHub và deploy luôn Worker để domain riêng cập nhật.
 
 ### Dùng HTML của bạn
 
@@ -126,7 +142,7 @@ Chưa muốn deploy gì: `npm run setup -- --no-deploy` rồi `npm run dev`.
 
 Mỗi brand (mỗi sub-account GHL) là một bản riêng: chạy lại lệnh cài đặt với tên khác. Mỗi brand có repo, link, Worker và token riêng, không ảnh hưởng nhau.
 
-Tên miền riêng: mỗi repo GitHub Pages gắn được một tên miền (repo › Settings › Pages › Custom domain), rồi chạy lại `npm run setup` và nhập tên miền đó.
+Tên miền riêng: xem mục "Domain riêng cho từng trang".
 
 ---
 
@@ -137,6 +153,8 @@ Tên miền riêng: mỗi repo GitHub Pages gắn được một tên miền (re
 | `npm run setup` | Cài đặt hoặc cập nhật cấu hình |
 | `npm run new-page` | Thêm landing page |
 | `npm run dev` | Xem thử trên máy |
+| `npm run deploy` | Đưa mọi thay đổi lên mạng: commit, push GitHub, deploy Worker nếu có domain riêng |
+| `npm run domain` | Gắn domain riêng cho một trang (`-- --remove <domain>` để gỡ) |
 | `npm run deploy:worker` | Deploy lại Worker sau khi sửa `worker/` |
 | `npm run logs` | Xem log Worker trực tiếp (lead đến, lỗi GHL) |
 

@@ -401,7 +401,8 @@ console.log(`
   Việc tiếp theo:
     ${bold('npm run new-page')}   thêm landing page (mỗi trang một link)
     ${bold('npm run dev')}        xem thử trên máy: http://localhost:8000
-    ${bold('git add -A && git commit -m "..." && git push')}   đưa trang mới lên mạng
+    ${bold('npm run deploy')}     đưa thay đổi lên mạng
+    ${bold('npm run domain')}     gắn domain riêng cho một trang
   Trong GHL: bật Settings › Objects › Opportunities › Allow Multiple Opportunities per Contact.
 `);
 if (folderNote) console.log(`${folderNote}\n`);

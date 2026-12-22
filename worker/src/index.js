@@ -4,6 +4,7 @@
  * Routes:
  *   POST /submit   → nhận dữ liệu form, gửi sang GHL
  *   GET  /health   → kiểm tra Worker đang chạy
+ *   GET  (còn lại) → các trang trong sites/. Domain riêng (PAGE_DOMAINS) mở thẳng trang của nó
  *
  * Secrets / vars (xem wrangler.toml và README):
  *   GHL_TOKEN        (secret)  Private Integration token, scope: contacts.write
@@ -13,6 +14,8 @@
  *   GHL_PIPELINE     (var, tuỳ chọn)  TÊN pipeline; mỗi dịch vụ thành 1 Opportunity. Trống = không tạo
  *   GHL_STAGE        (var, tuỳ chọn)  TÊN stage cho lead mới. Trống = stage đầu tiên của pipeline
  *   SERVICE_PRICES   (var, tuỳ chọn)  JSON giá từng dịch vụ
+ *   PAGE_DOMAINS     (var, tuỳ chọn)  JSON domain → thư mục trong sites/, npm run domain ghi
+ *   ASSETS           (binding)  các file trong sites/, xem [assets] trong wrangler.toml
  *   GHL_API_BASE     (var, chỉ để test)  đổi địa chỉ API sang server giả
  */
 
@@ -61,9 +64,39 @@ export default {
       return handleSubmit(req, env, origin, cors);
     }
 
+    if (env.ASSETS && (req.method === 'GET' || req.method === 'HEAD')) return servePage(req, env, url);
+
     return json({ ok: false, error: 'Not found' }, 404, cors);
   },
 };
+
+/**
+ * Serve a landing page. On a page's own domain (PAGE_DOMAINS, e.g. {"ceramic.com":"ceramic-coating"})
+ * the domain's root is that page's folder: ceramic.com/ shows sites/ceramic-coating/. Files in
+ * sites/shared/ stay where they are, since pages link them as ../shared/. Any other host (workers.dev)
+ * shows sites/ as it is: /<folder>/ for each page.
+ */
+async function servePage(req, env, url) {
+  let domains = {};
+  try {
+    domains = JSON.parse(env.PAGE_DOMAINS || '{}');
+  } catch {}
+  const folder = domains[url.hostname.toLowerCase()];
+  if (!folder) return env.ASSETS.fetch(req);
+
+  const inner = new URL(url);
+  if (!url.pathname.startsWith('/shared/')) inner.pathname = `/${folder}${url.pathname}`;
+  const res = await env.ASSETS.fetch(new Request(inner, req));
+
+  // Keep the folder name out of redirects (e.g. /css to /css/), or the next request would add it twice.
+  const location = res.headers.get('Location');
+  if (!location) return res;
+  const to = new URL(location, inner);
+  if (to.pathname !== `/${folder}` && !to.pathname.startsWith(`/${folder}/`)) return res;
+  const headers = new Headers(res.headers);
+  headers.set('Location', (to.pathname.slice(folder.length + 1) || '/') + to.search);
+  return new Response(res.body, { status: res.status, headers });
+}
 
 async function handleSubmit(req, env, origin, cors) {
   // 1. Đọc dữ liệu (JSON hoặc form-urlencoded đều được)

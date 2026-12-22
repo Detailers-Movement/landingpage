@@ -29,5 +29,6 @@ console.log(`
   Sửa nội dung:  sites/${folder}/index.html và sites/${folder}/css/page.css
                  Giữ lại dòng <div data-quote-form ...></div> ở chỗ đặt form.
   Xem thử:       ${bold('npm run dev')}  rồi mở ${cyan(`http://localhost:8000/${folder}/`)}
-  Đưa lên mạng:  ${bold(`git add -A && git commit -m "Add ${folder}" && git push`)}
+  Đưa lên mạng:  ${bold(`npm run deploy -- "Add ${folder}"`)}
+  Domain riêng:  ${bold(`npm run domain ${folder} <domain>`)}
 `);

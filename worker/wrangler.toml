@@ -19,7 +19,16 @@ GHL_PIPELINE = ""
 GHL_STAGE = ""
 # Giá trị opportunity theo tên dịch vụ (đúng bằng data-service trên form), ví dụ {"Ceramic Coating":900}
 SERVICE_PRICES = '{}'
+# Trang nào chạy ở domain riêng: domain -> thư mục trong sites/. `npm run domain` ghi dòng này và dòng routes
+PAGE_DOMAINS = '{}'
 
 # GHL_TOKEN KHÔNG để ở đây:
 #   máy mình:   worker/.dev.vars   (setup tự ghi, đã nằm trong .gitignore)
 #   Cloudflare: npx wrangler secret put GHL_TOKEN --config worker/wrangler.toml   (setup tự chạy)
+
+# Worker cũng phục vụ các trang trong sites/, để mỗi trang có domain riêng (npm run domain).
+# run_worker_first: Worker chọn trang theo domain trước khi trả file.
+[assets]
+directory = "../sites"
+binding = "ASSETS"
+run_worker_first = true
