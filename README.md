@@ -16,12 +16,12 @@ flowchart LR
 
 | Việc | Cách làm |
 |---|---|
-| Cài Node.js 18+ | https://nodejs.org |
+| Cài Node.js 22+ (bản LTS) | https://nodejs.org. Cloudflare CLI (wrangler) không chạy trên bản cũ hơn; setup báo nếu thiếu |
 | Cài GitHub CLI và đăng nhập | https://cli.github.com, rồi chạy `gh auth login` |
 | Lấy **Location ID** | Mở sub-account GHL, nhìn thanh địa chỉ: `app.gohighlevel.com/v2/location/`**`<LOCATION_ID>`**`/...` |
 | Tạo **token GHL** | GHL › Settings › Private Integrations › Create new integration. Tick: **View/Edit Contacts**, **View/Edit Opportunities**, **View/Edit Custom Fields**, **View Locations**. Copy token `pit-...` (chỉ hiện một lần) |
 | Cho một khách có nhiều opportunity | GHL › Settings › Objects › Opportunities › bật **Allow Multiple Opportunities per Contact** |
-| Tài khoản Cloudflare | Miễn phí. Chưa có thì setup tự mở trang đăng ký |
+| Tài khoản Cloudflare | Miễn phí. Chưa có thì setup chỉ cách đăng ký. Đăng ký xong phải bấm link xác minh trong email |
 
 Token GHL giữ kín như mật khẩu: không gửi qua chat, không dán vào file nào trong `sites/`.
 
@@ -142,6 +142,9 @@ Tên miền riêng: mỗi repo GitHub Pages gắn được một tên miền (re
 
 | Hiện tượng | Cách sửa |
 |---|---|
+| Setup dừng ở bước Cloudflare | Đọc dòng **Cách sửa** setup in ra (mạng, email chưa xác minh, chưa có subdomain workers.dev, thiếu quyền...), sửa rồi chạy lại `npm run setup` |
+| Email có nhiều tài khoản Cloudflare | Setup hỏi chọn tài khoản và ghi `account_id` vào `worker/wrangler.toml`. Muốn đổi: xoá dòng đó, chạy lại setup |
+| Đăng nhập nhầm tài khoản Cloudflare | `npx wrangler logout`, rồi chạy lại `npm run setup` |
 | Setup báo token bị từ chối | Token sai sub-account, hoặc thiếu scope ở bảng "Trước khi chạy" |
 | Form báo "couldn't send" | Chạy `npm run logs` rồi gửi lại để xem lỗi |
 | `Origin not allowed` trong log | Trang chạy ở domain chưa khai báo: chạy lại `npm run setup`, nhập domain |

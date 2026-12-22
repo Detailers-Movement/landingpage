@@ -12,9 +12,10 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import {
   NPM, PATHS, ROOT, ask, askSecret, bold, choose, closeReader, confirm, createPage, cyan, dim, fail, ghl,
-  listPages, ok, p, quiet, readDevVars, readToml, run, setWorkerUrl, sleep, slug, step, tomlGet, tomlSet,
-  warn, wrangler, writeDevVar, writeSiteIndex, yellow,
+  listPages, ok, p, quiet, readDevVars, readToml, run, setWorkerUrl, slug, step, tomlGet, tomlSet,
+  warn, writeDevVar, writeSiteIndex, yellow,
 } from './lib.mjs';
+import { checkNodeForWrangler, checkWorker, cloudflareAccount, deployWorker, putSecret } from './cloudflare.mjs';
 
 const flags = new Set(process.argv.slice(2));
 const DEPLOY = !flags.has('--no-deploy');
@@ -49,6 +50,7 @@ if (!existsSync(p('node_modules', 'wrangler'))) {
   const r = await run(NPM, ['install', '--no-fund', '--no-audit']);
   if (r.code) fail('npm install không thành công. Xem lỗi ở trên.');
 }
+checkNodeForWrangler();
 ok('Đã có wrangler (Cloudflare CLI)');
 
 // ---------------------------------------------------------------- 2. GoHighLevel
@@ -173,38 +175,12 @@ let workerUrl = '';
 if (!DEPLOY) {
   warn('Bỏ qua (--no-deploy). Chạy thử trên máy: npm run dev');
 } else {
-  const who = await wrangler(['whoami'], { capture: true, echo: false });
-  if (who.code !== 0 || /not authenticated|not logged in/i.test(who.out)) {
-    console.log('  Mở trình duyệt để đăng nhập Cloudflare (tạo tài khoản miễn phí nếu chưa có)...');
-    if ((await wrangler(['login'])).code !== 0) fail('Đăng nhập Cloudflare không thành công.');
-  }
-  ok('Đã đăng nhập Cloudflare');
-
-  const deploy = await wrangler(['deploy', '--config', PATHS.toml], { capture: true });
-  workerUrl = deploy.out.match(/https:\/\/[a-z0-9.-]+\.workers\.dev/i)?.[0] || '';
-  if (deploy.code !== 0 || !workerUrl) {
-    fail(
-      'Deploy Worker không thành công (xem log ở trên).\n' +
-        '  Tài khoản Cloudflare mới: vào dash.cloudflare.com › Workers & Pages một lần để tạo subdomain workers.dev, rồi chạy lại.',
-    );
-  }
+  const { acc } = await cloudflareAccount();
+  workerUrl = await deployWorker(acc);
   ok(`Worker đã chạy: ${workerUrl}`);
-
-  const secret = await wrangler(['secret', 'put', 'GHL_TOKEN', '--config', PATHS.toml], {
-    input: `${token}\n`,
-    capture: true,
-    echo: false,
-  });
-  if (secret.code !== 0) fail(`Lưu token lên Cloudflare không thành công:\n${secret.out}`);
+  await putSecret(token, acc);
   ok('Đã lưu token lên Cloudflare (secret, không ai đọc lại được)');
-
-  let healthy = false;
-  for (let i = 0; i < 10 && !healthy; i++) {
-    healthy = await fetch(`${workerUrl}/health`).then((r) => r.ok, () => false);
-    if (!healthy) await sleep(2000);
-  }
-  if (healthy) ok('Kiểm tra /health: OK');
-  else warn(`Chưa gọi được ${workerUrl}/health. Link workers.dev mới có thể mất vài phút để chạy.`);
+  await checkWorker(workerUrl, [...origins]);
 
   setWorkerUrl(workerUrl);
   ok('Đã gắn link Worker vào form (sites/shared/js/quote-form.js)');

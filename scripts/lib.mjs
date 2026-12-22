@@ -119,6 +119,9 @@ export function askSecret(question, { env } = {}) {
  * input: text written to the command's stdin (e.g. a secret), then stdin is closed.
  */
 export function run(cmd, args, { capture = false, echo = true, input, cwd = ROOT } = {}) {
+  // On Windows the command goes through cmd.exe (needed for npm.cmd/npx.cmd), which splits
+  // unquoted arguments on spaces: a path like C:\Users\THU HIEN\... would break in two.
+  if (WIN) args = args.map(winQuote);
   return new Promise((resolve) => {
     const child = spawn(cmd, args, {
       cwd,
@@ -140,6 +143,13 @@ export function run(cmd, args, { capture = false, echo = true, input, cwd = ROOT
     child.on('error', (err) => resolve({ code: 127, out: String(err.message) }));
     child.on('close', (code) => resolve({ code: code ?? 1, out }));
   });
+}
+
+// Quote one argument for cmd.exe when it has spaces or shell characters.
+function winQuote(arg) {
+  const s = String(arg);
+  if (s && !/[\s"&|<>^()%!]/.test(s)) return s;
+  return `"${s.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1')}"`;
 }
 
 export const quiet = (cmd, args) => run(cmd, args, { capture: true, echo: false });
