@@ -41,7 +41,7 @@ Không cần tự đặt tên. Setup hỏi Location ID và token, lấy **tên b
 [3/6] GitHub              tạo repo ở tài khoản hay org (mặc định org), tên repo = tên brand
 [4/6] Cấu hình Worker     domain được phép gửi form
 [5/6] Cloudflare Worker   đăng nhập (mở trình duyệt), deploy, lưu token
-[6/6] Landing page        tạo trang đầu tiên, tạo repo, bật GitHub Pages
+[6/6] Landing page        tạo trang đầu tiên, mã tracking (tuỳ chọn), tạo repo, bật GitHub Pages
 ```
 
 Xong, landing page ở `https://<org-hoặc-user>.github.io/<repo>/<trang>/`, ví dụ `https://detailers-movement.github.io/renowned-detailing/ceramic-coating/`. Lần đầu mất 1-2 phút để lên.
@@ -58,7 +58,7 @@ Chạy lại `npm run setup` bất cứ lúc nào (đổi pipeline, thêm domain
 npm run new-page
 ```
 
-Trả lời tên dịch vụ (vd. `Paint Correction`) và số điện thoại. Lệnh tạo `sites/paint-correction/` có sẵn form. Đưa lên mạng:
+Trả lời tên dịch vụ (vd. `Paint Correction`) và số điện thoại. Lệnh tạo `sites/paint-correction/` có sẵn form, rồi hỏi có thêm mã tracking cho trang này không (xem mục "Mã tracking"). Đưa lên mạng:
 
 ```bash
 npm run deploy -- "Add paint correction"
@@ -93,6 +93,9 @@ Thay toàn bộ `sites/<trang>/index.html` bằng thiết kế của bạn, ch�
 <link rel="stylesheet" href="../shared/css/quote-form.css">
 <script src="../shared/js/quote-form.js" defer></script>
 <script src="../shared/js/lazy-embed.js" defer></script>
+<!-- tracking:all (every page, edit with npm run tracking) -->
+<!-- tracking:page (this page only) -->
+<!-- tracking:end -->
 
 <!-- chỗ muốn đặt form -->
 <div data-quote-form data-service="Paint Correction" data-phone="(913) 555-0100"></div>
@@ -103,6 +106,8 @@ Thay toàn bộ `sites/<trang>/index.html` bằng thiết kế của bạn, ch�
 | `data-service` | Tên dịch vụ. Thành tag `service:<tên>` và tên opportunity trong GHL |
 | `data-phone` | Số hiện dưới form và trong thông báo lỗi (tuỳ chọn) |
 | `data-intro`, `data-button`, `data-thanks` | Chữ phía trên form, chữ trên nút, chữ sau khi gửi (tuỳ chọn) |
+
+Ba dòng `tracking:` là chỗ chứa mã tracking của trang. Quên thì `npm run tracking` tự thêm lại trước `</head>`, nhưng mã tracking cũ của trang đó phải dán lại: chép nó ra trước khi thay file.
 
 Đổi màu form trong CSS của trang:
 
@@ -128,6 +133,8 @@ Lệnh mở một cửa sổ riêng như một ứng dụng bằng Playwright (d
 `npm run setup` hỏi bước này ở cuối, `npm run new-page` hỏi cho trang vừa tạo. Ô **Dùng chung cho tất cả trang** (tuỳ chọn, thường để trống, lưu ở `templates/head-code.html`) chỉ dùng khi một mã phải có trên mọi trang.
 
 Khi khách gửi form thành công, form tự gửi sự kiện cho tracking của trang: `generate_lead` (Google tag), `Lead` (Meta Pixel), `quote_form_submit` (GTM dataLayer).
+
+Kiểm tra sau khi deploy: mở trang, chuột phải › **View page source**, tìm mã `G-...`/`GTM-...` giữa `tracking:page` và `tracking:end`. Trong Google Analytics › **Realtime** sẽ thấy lượt xem của chính bạn sau ít phút.
 
 ---
 
@@ -194,16 +201,20 @@ Tên miền riêng: xem mục "Domain riêng cho từng trang".
 | `Origin not allowed` trong log | Trang chạy ở domain chưa khai báo: chạy lại `npm run setup`, nhập domain |
 | Có contact, không có opportunity | Chưa bật Allow Multiple Opportunities, hoặc tên pipeline trong `worker/wrangler.toml` sai |
 | Custom field trống | Token thiếu scope Custom Fields: thêm scope, chạy lại `npm run setup` |
+| `npm run tracking` không hiện cửa sổ | Mở link lệnh in ra (`http://localhost:.../?key=...`) bằng trình duyệt. Báo thiếu `playwright-core`: chạy `npm install`. Máy không có Edge/Chrome thì lệnh tự mở trình duyệt mặc định |
+| Bấm Lưu báo "Không lưu được" | Terminal chạy `npm run tracking` đã bị tắt: chạy lại lệnh, dán lại code |
+| Đã lưu tracking nhưng trang trên mạng chưa có | Chưa đưa lên mạng: `npm run deploy -- "Update tracking"`, chờ 1-2 phút |
 
 ## Cấu trúc
 
 ```
 sites/                 mọi thứ được đưa lên GitHub Pages
-  <trang>/             một landing page = một link
+  <trang>/             một landing page = một link (mã tracking của trang nằm trong <head>)
   shared/              form và script dùng chung (không cần sửa)
 templates/page/        trang mẫu cho npm run new-page
-worker/                Cloudflare Worker gọi API GHL
-scripts/               setup, new-page, dev
+templates/head-code.html  mã tracking dùng chung cho mọi trang (tuỳ chọn, thường trống)
+worker/                Cloudflare Worker gọi API GHL, phục vụ trang ở domain riêng
+scripts/               setup, new-page, tracking, deploy, domain, dev
 ```
 
 ## Bảo mật
@@ -211,3 +222,4 @@ scripts/               setup, new-page, dev
 - Token chỉ nằm ở `worker/.dev.vars` (máy mình, đã nằm trong `.gitignore`) và Cloudflare secret.
 - Setup tự dừng nếu `.dev.vars` sắp bị commit.
 - Lộ token: GHL › Private Integrations, tạo lại token, rồi chạy `npm run setup` và nhập token mới.
+- Cửa sổ `npm run tracking` chỉ chạy trên máy mình (localhost) và chỉ lưu được khi có khóa ngẫu nhiên trong link, nên trang web khác không ghi được code vào trang của bạn.
