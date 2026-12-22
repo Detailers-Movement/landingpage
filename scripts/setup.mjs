@@ -15,10 +15,11 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import {
-  NPM, PATHS, ROOT, ask, excludeInnerCopies, findOuterCopy, askSecret, bold, choose, closeReader, confirm, createPage, cyan, dim, fail, ghl,
+  NPM, PATHS, ROOT, ask, excludeInnerCopies, findOuterCopy, askSecret, bold, choose, closeReader, confirm, createPage, cyan, syncHeadCode, dim, fail, ghl,
   listPages, ok, p, quiet, readDevVars, readState, readToml, run, setFailHint, setWorkerUrl, slug, step,
   tomlGet, tomlSet, warn, writeDevVar, writeSiteIndex, writeState, yellow,
 } from './lib.mjs';
+import { editTracking } from './tracking.mjs';
 import { checkNodeForWrangler, checkWorker, cloudflareAccount, deployWorker, putSecret } from './cloudflare.mjs';
 
 const args = process.argv.slice(2);
@@ -307,15 +308,28 @@ async function ensureWorkflowScope() {
 // ---------------------------------------------------------------- 6. First page + GitHub Pages
 // Every part here is safe to repeat: the page, commit, repo and push are skipped when already done.
 step(6, TOTAL, 'Landing page');
+let firstPage = '';
 if (!listPages().length) {
   const service = await ask('Tên dịch vụ cho trang đầu tiên (vd. Ceramic Coating, bỏ trống để làm sau)', {
     env: 'SETUP_SERVICE',
   });
   if (service) {
     const phone = await ask('Số điện thoại hiện dưới form (bỏ trống nếu không có)', { env: 'SETUP_PHONE' });
-    createPage(slug(service), service, phone, brand);
-    ok(`Đã tạo sites/${slug(service)}/`);
+    firstPage = slug(service);
+    createPage(firstPage, service, phone, brand);
+    ok(`Đã tạo sites/${firstPage}/`);
   }
+}
+// Head tracking code (Google tag, GTM, Meta Pixel...), each landing page its own: opens a page with
+// input boxes, like GHL.
+syncHeadCode();
+if (listPages().length) {
+  const editIt = await confirm('Thêm/sửa mã tracking riêng cho từng trang (Google, Facebook Pixel, GHL...)?', {
+    def: false,
+    env: 'SETUP_TRACKING',
+  });
+  if (editIt) await editTracking({ page: firstPage || undefined });
+  else console.log(dim(`    Làm sau bằng: npm run tracking`));
 }
 writeSiteIndex();
 closeReader();

@@ -9,6 +9,7 @@
     "dev": "node scripts/dev.mjs",
     "deploy": "node scripts/deploy.mjs",
     "domain": "node scripts/domain.mjs",
+    "tracking": "node scripts/tracking.mjs",
     "deploy:worker": "wrangler deploy --config worker/wrangler.toml",
     "logs": "wrangler tail --config worker/wrangler.toml"
   },
