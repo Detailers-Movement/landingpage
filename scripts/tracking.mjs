@@ -3,7 +3,7 @@
  * Head tracking code (Google tag, GTM, Meta Pixel, GHL tracking...), like GHL's
  * Settings › Tracking & scripts › Head tracking code. Each landing page has its own tracking.
  *
- *   npm run tracking                  opens a page on this computer with input boxes: pick a landing
+ *   npm run tracking                  opens a window (Edge/Chrome app mode) with input boxes: pick a landing
  *                                     page, paste its code, Save writes it into that page's <head>
  *   npm run tracking -- window-tint   the same, with that page already picked
  *   npm run tracking -- --sync        only writes templates/head-code.html into every page again
@@ -14,7 +14,10 @@
  */
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   bold, closeReader, cyan, dim, findOuterCopy, listPages, ok, readHeadCode, readPageHeadCode, runInOuterCopy,
@@ -23,13 +26,29 @@ import {
 
 const PORT = 8100;
 
-/** Open the editor in the browser; resolves when the person presses "Done" (or Ctrl+C). */
+/**
+ * Open the editor in its own app window (Edge or Chrome app mode: no address bar, no tabs).
+ * Resolves when the person presses "Xong", closes the window, or presses Ctrl+C.
+ */
 export function editTracking({ page } = {}) {
   closeReader();
   const key = randomBytes(16).toString('hex'); // only the page we open can save
   const url = `http://localhost:${PORT}/?key=${key}${page ? `&page=${encodeURIComponent(page)}` : ''}`;
 
-  return new Promise((resolve) => {
+  return new Promise((done) => {
+    let win = null;
+    let finished = false;
+    let open = 0; // editor windows connected to /events
+    let closeTimer;
+    const resolve = () => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(closeTimer);
+      if (server.listening) server.close();
+      server.closeAllConnections?.();
+      if (win && win.exitCode === null) win.kill(); // "Xong" also closes the app window
+      done();
+    };
     const server = http.createServer(async (req, res) => {
       const u = new URL(req.url, `http://localhost:${PORT}`);
       const send = (status, type, body) => {
@@ -39,6 +58,17 @@ export function editTracking({ page } = {}) {
       if (u.searchParams.get('key') !== key) return send(403, 'text/plain; charset=utf-8', 'Mở đúng link mà lệnh in ra.');
 
       if (req.method === 'GET' && u.pathname === '/') return send(200, 'text/html; charset=utf-8', PAGE);
+      // The window keeps this open. When the last window closes, the editor ends (a reload reconnects in time).
+      if (req.method === 'GET' && u.pathname === '/events') {
+        res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' });
+        res.write(': open\n\n');
+        open++;
+        clearTimeout(closeTimer);
+        req.on('close', () => {
+          if (--open === 0) closeTimer = setTimeout(resolve, 4000);
+        });
+        return;
+      }
       if (req.method === 'GET' && u.pathname === '/api') {
         const pages = Object.fromEntries(listPages().map((name) => [name, readPageHeadCode(name)]));
         return send(200, 'application/json', JSON.stringify({ all: readHeadCode(), pages }));
@@ -48,8 +78,7 @@ export function editTracking({ page } = {}) {
         for await (const chunk of req) body += chunk;
         if (u.pathname === '/api/done') {
           send(200, 'application/json', '{"ok":true}');
-          server.close();
-          return resolve();
+          return setTimeout(resolve, 300); // let the window show "Đã đóng" first
         }
         try {
           const data = JSON.parse(body);
@@ -75,16 +104,60 @@ export function editTracking({ page } = {}) {
     });
     server.listen(PORT, '127.0.0.1', () => {
       console.log(`\n  Ô nhập mã tracking: ${cyan(url)}`);
-      console.log(dim('  Dán code, bấm Lưu, rồi bấm Xong (hoặc Ctrl+C) để quay lại terminal.\n'));
-      if (!process.env.TRACKING_NO_BROWSER) openBrowser(url);
+      console.log(dim('  Dán code, bấm Lưu, rồi bấm Xong hoặc đóng cửa sổ để quay lại terminal.\n'));
+      if (process.env.TRACKING_NO_BROWSER) return;
+      win = openAppWindow(url);
+      if (!win) return openBrowser(url);
+      win.on('error', () => openBrowser(url));
     });
-    process.once('SIGINT', () => {
-      server.close();
-      resolve();
-    });
+    process.once('SIGINT', resolve);
   });
 }
 
+/** Edge or Chrome, for an app window. null when neither is installed. */
+function appBrowser() {
+  const env = process.env;
+  const list =
+    process.platform === 'win32'
+      ? [
+          `${env['ProgramFiles(x86)']}\\Microsoft\\Edge\\Application\\msedge.exe`,
+          `${env.ProgramFiles}\\Microsoft\\Edge\\Application\\msedge.exe`,
+          `${env.ProgramFiles}\\Google\\Chrome\\Application\\chrome.exe`,
+          `${env['ProgramFiles(x86)']}\\Google\\Chrome\\Application\\chrome.exe`,
+          `${env.LOCALAPPDATA}\\Google\\Chrome\\Application\\chrome.exe`,
+        ]
+      : process.platform === 'darwin'
+        ? [
+            '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+            '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+            '/Applications/Chromium.app/Contents/MacOS/Chromium',
+          ]
+        : ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/microsoft-edge'];
+  return list.find((file) => !file.includes('undefined') && existsSync(file)) || null;
+}
+
+/** The editor as its own window. Its own profile folder keeps it apart from the person's browser. */
+function openAppWindow(url) {
+  const exe = appBrowser();
+  if (!exe) return null;
+  try {
+    return spawn(
+      exe,
+      [
+        `--app=${url}`,
+        `--user-data-dir=${path.join(os.tmpdir(), 'landingpage-tracking-window')}`,
+        '--window-size=960,920',
+        '--no-first-run',
+        '--no-default-browser-check',
+      ],
+      { stdio: 'ignore' },
+    );
+  } catch {
+    return null;
+  }
+}
+
+/** Fallback: a tab in the default browser. */
 function openBrowser(url) {
   const [cmd, args] =
     process.platform === 'win32' ? ['rundll32', ['url.dll,FileProtocolHandler', url]]
@@ -156,6 +229,10 @@ const PAGE = `<!DOCTYPE html>
   var data = { all: '', pages: {} };
   var $ = function (id) { return document.getElementById(id); };
   var setStatus = function (text, cls) { $('status').textContent = text; $('status').className = cls || ''; };
+  new EventSource(api('/events')); // tells the terminal this window is open
+  var dirty = false;
+  document.addEventListener('input', function () { dirty = true; });
+  window.addEventListener('beforeunload', function (e) { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
 
   fetch(api('/api')).then(function (r) { return r.json(); }).then(function (d) {
     data = d;
@@ -179,12 +256,17 @@ const PAGE = `<!DOCTYPE html>
     setStatus('Đang lưu…');
     fetch(api('/api'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) })
       .then(function (r) { return r.json(); })
-      .then(function (d) { d.ok ? setStatus('Đã lưu vào các trang.', 'ok') : setStatus('Lỗi: ' + d.error, 'err'); })
+      .then(function (d) {
+        if (d.ok) { dirty = false; setStatus('Đã lưu vào các trang.', 'ok'); } else setStatus('Lỗi: ' + d.error, 'err');
+      })
       .catch(function () { setStatus('Không lưu được: cửa sổ terminal đã tắt?', 'err'); });
   });
   $('done').addEventListener('click', function () {
+    if (dirty && !confirm('Có thay đổi chưa lưu. Đóng mà không lưu?')) return;
+    dirty = false;
     fetch(api('/api/done'), { method: 'POST' }).finally(function () {
-      document.body.innerHTML = '<main><h1>Đã đóng</h1><p class="sub">Quay lại terminal. Có thể đóng tab này.</p></main>';
+      document.body.innerHTML = '<main><h1>Đã đóng</h1><p class="sub">Quay lại terminal. Có thể đóng cửa sổ này.</p></main>';
+      window.close();
     });
   });
 })();

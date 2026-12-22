@@ -123,7 +123,7 @@ npm run tracking                  # chọn trang trong danh sách
 npm run tracking -- detailing     # mở sẵn trang detailing
 ```
 
-Lệnh mở một trang trên máy: chọn landing page, dán code của trang đó (Google tag `G-...`, Google Tag Manager, Meta Pixel, GHL tracking), bấm **Lưu**, rồi **Xong**. Code nằm trong `<head>` của đúng trang đó, giữa `<!-- tracking:page -->` và `<!-- tracking:end -->` (sửa tay ở đó cũng được). Đưa lên mạng: `npm run deploy -- "Update tracking"`.
+Lệnh mở một cửa sổ riêng như một ứng dụng (chế độ app của Edge/Chrome, không có thanh địa chỉ): chọn landing page, dán code của trang đó (Google tag `G-...`, Google Tag Manager, Meta Pixel, GHL tracking), bấm **Lưu**, rồi **Xong** (hoặc đóng cửa sổ). Đóng khi chưa lưu thì cửa sổ hỏi lại. Code nằm trong `<head>` của đúng trang đó, giữa `<!-- tracking:page -->` và `<!-- tracking:end -->` (sửa tay ở đó cũng được). Đưa lên mạng: `npm run deploy -- "Update tracking"`.
 
 `npm run setup` hỏi bước này ở cuối, `npm run new-page` hỏi cho trang vừa tạo. Ô **Dùng chung cho tất cả trang** (tuỳ chọn, thường để trống, lưu ở `templates/head-code.html`) chỉ dùng khi một mã phải có trên mọi trang.
 
