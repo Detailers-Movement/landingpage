@@ -1,6 +1,6 @@
 # Cloudflare Worker: nhận form từ landing page, gửi lead vào GoHighLevel.
 # `npm run setup` điền các giá trị dưới đây. Sửa tay cũng được, rồi chạy `npm run deploy:worker`.
-name = "ldp-quotes"
+name = "landingpage"
 main = "src/index.js"
 compatibility_date = "2026-12-01"
 

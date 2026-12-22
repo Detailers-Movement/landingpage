@@ -233,7 +233,7 @@ if (skip(4)) {
     }
   }
 
-  workerName = `${slug(gh?.repo || brandSlug)}-quotes`.slice(0, 63);
+  workerName = slug(gh?.repo || brandSlug).slice(0, 63);
   const pipelineChanged = pipeline !== tomlGet(toml, 'GHL_PIPELINE');
   toml = tomlSet(toml, 'name', workerName);
   toml = tomlSet(toml, 'BRAND_NAME', brand);
