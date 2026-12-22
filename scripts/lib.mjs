@@ -1,7 +1,7 @@
 // Shared helpers for setup, new-page and dev.
 // Node built-ins only, so `npm run setup` works before `npm install`.
-import { spawn } from 'node:child_process';
-import { cpSync, existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -175,6 +175,73 @@ function winQuote(arg) {
 export const quiet = (cmd, args) => run(cmd, args, { capture: true, echo: false });
 export const wrangler = (args, opts) => run(NPX, ['wrangler', ...args], opts);
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ---------- Copies inside copies ----------
+// Pasting the install command while the terminal is inside a copy puts a new copy inside the old one.
+// GitHub Pages only publishes the outer copy's sites/, so work done in an inner copy never shows up.
+
+const isCopy = (dir) => {
+  try {
+    return JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8')).name === 'landingpage' &&
+      existsSync(path.join(dir, 'scripts', 'setup.mjs'));
+  } catch {
+    return false;
+  }
+};
+
+/** The outermost copy this one sits inside, or '' when this is the outer copy. */
+export function findOuterCopy() {
+  let outer = '';
+  for (let dir = path.dirname(ROOT); dir !== path.dirname(dir); dir = path.dirname(dir)) if (isCopy(dir)) outer = dir;
+  return outer;
+}
+
+/** Copies inside this one, as paths relative to it with / separators (e.g. "landingpage/landingpage"). */
+export function findInnerCopies(dir = ROOT, rel = '', depth = 0) {
+  const found = [];
+  if (depth > 4) return found;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (!entry.isDirectory() || ['node_modules', '.git', '.wrangler'].includes(entry.name)) continue;
+    const full = path.join(dir, entry.name);
+    const sub = rel ? `${rel}/${entry.name}` : entry.name;
+    if (isCopy(full)) found.push(sub); // its own inner copies go with it
+    else found.push(...findInnerCopies(full, sub, depth + 1));
+  }
+  return found;
+}
+
+/**
+ * Keep inner copies out of git (listed in .git/info/exclude, untracked if committed before), so
+ * `git add -A` never publishes them. Files on disk are not touched. Returns the inner copies.
+ */
+export function excludeInnerCopies(root = ROOT) {
+  if (!existsSync(path.join(root, '.git'))) return [];
+  const inner = findInnerCopies(root);
+  const exclude = path.join(root, '.git', 'info', 'exclude');
+  for (const rel of inner) {
+    const line = `/${rel}/`;
+    const current = existsSync(exclude) ? readFileSync(exclude, 'utf8') : '';
+    if (!current.split(/\r?\n/).includes(line)) {
+      mkdirSync(path.dirname(exclude), { recursive: true });
+      writeFileSync(exclude, `${current}${current && !current.endsWith('\n') ? '\n' : ''}${line}\n`);
+    }
+    spawnSync('git', ['rm', '-r', '-q', '--cached', '--ignore-unmatch', '--', rel], { cwd: root, stdio: 'ignore' });
+  }
+  return inner;
+}
+
+/** Run this script in the outer copy instead (same arguments), then exit. */
+export function runInOuterCopy(outer, script) {
+  console.log(`\n  ${yellow('!')} Thư mục này là bản thừa nằm trong ${bold(outer)} (do dán lại lệnh cài đặt).`);
+  console.log('    Trang chỉ lên mạng từ bản ngoài, nên lệnh chạy trong bản đó.');
+  excludeInnerCopies(outer);
+  const r = spawnSync(process.execPath, [path.join(outer, 'scripts', script), ...process.argv.slice(2)], {
+    cwd: outer,
+    stdio: 'inherit',
+  });
+  console.log(`\n  Từ giờ mở terminal ở ${bold(outer)} để làm việc.\n`);
+  process.exit(r.status ?? 1);
+}
 
 // ---------- Setup progress ----------
 // Answers and the last finished step, so a setup that stopped on an error continues from there.

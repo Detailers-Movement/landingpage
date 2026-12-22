@@ -12,10 +12,10 @@
  * with the current values as default answers.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import {
-  NPM, PATHS, ROOT, ask, askSecret, bold, choose, closeReader, confirm, createPage, cyan, dim, fail, ghl,
+  NPM, PATHS, ROOT, ask, excludeInnerCopies, findOuterCopy, askSecret, bold, choose, closeReader, confirm, createPage, cyan, dim, fail, ghl,
   listPages, ok, p, quiet, readDevVars, readState, readToml, run, setFailHint, setWorkerUrl, slug, step,
   tomlGet, tomlSet, warn, writeDevVar, writeSiteIndex, writeState, yellow,
 } from './lib.mjs';
@@ -36,17 +36,7 @@ console.log(dim('Cần có: Location ID và token GHL (Private Integration). Xem
 // After an error the terminal is still inside the copy, so pasting the install command again puts a
 // fresh copy inside the old one. Continue the old copy (it has the answers and progress) and drop the
 // fresh one, which has nothing in it yet.
-let outer = '';
-for (let dir = path.dirname(ROOT); dir !== path.dirname(dir); dir = path.dirname(dir)) {
-  let name = '';
-  try {
-    name = JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8')).name;
-  } catch {}
-  if (name === 'landingpage' && existsSync(path.join(dir, 'scripts', 'setup.mjs'))) {
-    outer = dir;
-    break;
-  }
-}
+const outer = findOuterCopy();
 if (outer) {
   const fresh = ['.git', '.setup-state.json', path.join('worker', '.dev.vars')].every((f) => !existsSync(p(f)));
   if (!fresh) {
@@ -334,6 +324,10 @@ let pagesUrl = '';
 if (gh) {
   const git = (args, opts) => run('git', args, opts);
   if (!existsSync(p('.git'))) await git(['init', '-q', '-b', 'main']);
+  // Never publish copies inside this one: they would sit in the repo, and pages made in them never go live.
+  for (const inner of excludeInnerCopies()) {
+    warn(`Bỏ qua ${inner}/: bản landingpage thừa (do dán lại lệnh cài đặt), không đưa lên GitHub. Xóa thư mục đó được.`);
+  }
   await git(['add', '-A']);
   const staged = (await quiet('git', ['diff', '--cached', '--name-only'])).out;
   if (/(^|\/)\.dev\.vars$/m.test(staged)) fail('worker/.dev.vars sắp bị commit. Kiểm tra .gitignore. Đã dừng, chưa push gì.');

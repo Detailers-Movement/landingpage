@@ -7,7 +7,10 @@
  *
  * The folder name is the page's URL path and its lp:<folder> tag in GoHighLevel.
  */
-import { ask, bold, closeReader, createPage, cyan, fail, ok, slug } from './lib.mjs';
+import { ask, bold, closeReader, createPage, cyan, fail, findOuterCopy, ok, runInOuterCopy, slug } from './lib.mjs';
+
+const outer = findOuterCopy();
+if (outer) runInOuterCopy(outer, 'new-page.mjs');
 
 const [folderArg, serviceArg, phoneArg] = process.argv.slice(2);
 

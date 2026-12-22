@@ -8,7 +8,10 @@
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { PATHS, bold, cyan, dim, fail, listPages, readDevVars, warn, wrangler } from './lib.mjs';
+import { PATHS, bold, cyan, dim, fail, findOuterCopy, listPages, readDevVars, runInOuterCopy, warn, wrangler } from './lib.mjs';
+
+const outer = findOuterCopy();
+if (outer) runInOuterCopy(outer, 'dev.mjs');
 
 const PORT = 8000;
 const TYPES = {
