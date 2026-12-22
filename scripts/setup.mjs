@@ -195,7 +195,7 @@ if (skip(3)) {
   } else if ((await quiet('gh', ['auth', 'status'])).code !== 0) {
     warn('Chưa có GitHub CLI hoặc chưa đăng nhập. Cài: https://cli.github.com, chạy "gh auth login", rồi chạy lại setup.');
     warn('Lần này bỏ qua GitHub: Worker vẫn được deploy.');
-  } else if ((gh = await remoteRepo())) {
+  } else if ((await ensureWorkflowScope()) && (gh = await remoteRepo())) {
     ok(`Dùng repo có sẵn: ${gh.owner}/${gh.repo}`);
   } else {
     // Owner: your account or one of your organizations (an organization is the default).
@@ -268,6 +268,16 @@ if (!DEPLOY) {
 }
 if (!skip(5)) save(5, { workerUrl });
 
+/** Add the "workflow" scope to gh's login when it is missing (opens the browser). Returns true. */
+async function ensureWorkflowScope() {
+  const scopes = (await quiet('gh', ['auth', 'status', '-h', 'github.com'])).out.match(/Token scopes:\s*(.*)/)?.[1];
+  if (scopes === undefined || /workflow/.test(scopes)) return true;
+  warn('Login GitHub thiếu quyền "workflow" (cần để đưa file bật GitHub Pages lên). Mở trình duyệt để cấp thêm...');
+  const r = await run('gh', ['auth', 'refresh', '-h', 'github.com', '-s', 'workflow']);
+  if (r.code !== 0) fail('Chưa cấp được quyền workflow. Chạy: gh auth refresh -h github.com -s workflow');
+  return true;
+}
+
 // ---------------------------------------------------------------- 6. First page + GitHub Pages
 // Every part here is safe to repeat: the page, commit, repo and push are skipped when already done.
 step(6, TOTAL, 'Landing page');
@@ -307,7 +317,23 @@ if (gh) {
     ok(`Đã tạo repo https://github.com/${gh.owner}/${gh.repo}`);
   }
   await git(['branch', '-M', 'main']);
-  if ((await git(['push', '-u', 'origin', 'main'])).code !== 0) fail('git push không thành công. Xem lỗi ở trên.');
+  // Pushing .github/workflows/pages.yml needs the "workflow" scope, which a plain `gh auth login`
+  // or an older saved git login may not have. Grant it, let git use gh's login, and push again.
+  const push = () => git(['push', '-u', 'origin', 'main'], { capture: true });
+  let pushed = await push();
+  if (pushed.code !== 0 && /workflow|scope|403|denied|authentication failed/i.test(pushed.out)) {
+    await ensureWorkflowScope();
+    await quiet('gh', ['auth', 'setup-git']);
+    pushed = await push();
+  }
+  if (pushed.code !== 0) {
+    fail(
+      /workflow/i.test(pushed.out)
+        ? 'GitHub từ chối file .github/workflows/pages.yml: login GitHub thiếu quyền "workflow".\n' +
+            '  Chạy lần lượt: gh auth refresh -h github.com -s workflow   rồi   gh auth setup-git'
+        : 'git push không thành công. Xem lỗi ở trên.',
+    );
+  }
   ok('Đã push lên GitHub');
 
   const pages = await quiet('gh', ['api', '-X', 'POST', `repos/${gh.owner}/${gh.repo}/pages`, '-f', 'build_type=workflow']);
