@@ -48,6 +48,8 @@ Xong, landing page ở `https://<org-hoặc-user>.github.io/<repo>/<trang>/`, v�
 
 Chạy lại `npm run setup` bất cứ lúc nào (đổi pipeline, thêm domain): nó giữ giá trị cũ làm mặc định.
 
+**Setup dừng vì lỗi?** Không xóa thư mục, không tải lại. Sửa theo dòng lỗi setup in ra, rồi chạy `npm run setup` trong thư mục đó. Setup chạy tiếp từ bước bị lỗi, không hỏi lại các bước đã xong. Lỡ dán lại lệnh cài đặt khi terminal đang ở trong thư mục cũ cũng được: setup nhận ra bản cũ và chạy tiếp bản đó. Muốn trả lời lại từ đầu: `npm run setup -- --restart`.
+
 ---
 
 ## Thêm landing page
@@ -142,6 +144,8 @@ Tên miền riêng: mỗi repo GitHub Pages gắn được một tên miền (re
 
 | Hiện tượng | Cách sửa |
 |---|---|
+| Dán lại lệnh cài đặt, báo `destination directory is not empty` | Đã có thư mục `landingpage` từ lần trước. Chạy `cd landingpage && npm run setup`: setup chạy tiếp từ bước bị lỗi |
+| Wrangler hiện `WARNING USE cf, THE CLOUDFLARE CLI` | Chỉ là quảng cáo CLI mới `cf` của Cloudflare, không phải lỗi. Setup đã ẩn nó; template vẫn dùng Wrangler |
 | Setup dừng ở bước Cloudflare | Đọc dòng **Cách sửa** setup in ra (mạng, email chưa xác minh, chưa có subdomain workers.dev, thiếu quyền...), sửa rồi chạy lại `npm run setup` |
 | Email có nhiều tài khoản Cloudflare | Setup hỏi chọn tài khoản và ghi `account_id` vào `worker/wrangler.toml`. Muốn đổi: xoá dòng đó, chạy lại setup |
 | Đăng nhập nhầm tài khoản Cloudflare | `npx wrangler logout`, rồi chạy lại `npm run setup` |

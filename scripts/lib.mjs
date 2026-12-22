@@ -15,11 +15,15 @@ export const PATHS = {
   sites: p('sites'),
   siteIndex: p('sites', 'index.html'),
   pageTemplate: p('templates', 'page'),
+  state: p('.setup-state.json'),
 };
 
 const WIN = process.platform === 'win32';
 export const NPM = WIN ? 'npm.cmd' : 'npm';
 export const NPX = WIN ? 'npx.cmd' : 'npx';
+// Wrangler 4.17x prints a yellow "WARNING: USE `cf`" banner on every command. It is advice, not an
+// error, but people read it as setup failing. Wrangler still does everything here, so hide it.
+process.env.WRANGLER_HIDE_BANNER ??= 'true';
 
 // ---------- Terminal output ----------
 
@@ -34,19 +38,34 @@ export const cyan = color('36');
 export const step = (n, total, title) => console.log(`\n${bold(cyan(`[${n}/${total}]`))} ${bold(title)}`);
 export const ok = (msg) => console.log(`  ${green('✓')} ${msg}`);
 export const warn = (msg) => console.log(`  ${yellow('!')} ${msg}`);
+let failHint = '';
+/** Text printed after every failure, e.g. how to continue. */
+export const setFailHint = (text) => {
+  failHint = text;
+};
 export function fail(msg) {
   console.error(`\n${red('✗')} ${msg}\n`);
+  if (failHint) console.error(`${failHint}\n`);
   process.exit(1);
 }
+// A crash (network down, a bug) gets the same hint instead of a bare stack trace.
+process.on('uncaughtException', (err) => fail(`Lỗi không lường trước: ${err?.stack || err}`));
 
 // ---------- Questions ----------
 // Each question can be answered ahead of time with an env var (for scripted runs).
 
+// terminal: false keeps the terminal in its normal line mode: the terminal itself handles typing,
+// Backspace and Vietnamese input (Unikey/Telex sends Backspace + the new letter). In readline's own
+// raw mode those keystrokes were sometimes lost on Windows.
 let rl;
-const reader = () => (rl ??= createInterface({ input: process.stdin, output: process.stdout }));
+const reader = () => (rl ??= createInterface({ input: process.stdin, output: process.stdout, terminal: false }));
 export function closeReader() {
   rl?.close();
   rl = undefined;
+  // An open reader keeps reading the keyboard. Release it, so a command run next (wrangler, gh,
+  // npm) gets every keystroke instead of sharing them with this process.
+  if (process.stdin.isTTY && process.stdin.isRaw) process.stdin.setRawMode(false);
+  process.stdin.pause();
 }
 
 export async function ask(question, { def = '', env } = {}) {
@@ -122,6 +141,7 @@ export function run(cmd, args, { capture = false, echo = true, input, cwd = ROOT
   // On Windows the command goes through cmd.exe (needed for npm.cmd/npx.cmd), which splits
   // unquoted arguments on spaces: a path like C:\Users\THU HIEN\... would break in two.
   if (WIN) args = args.map(winQuote);
+  closeReader();
   return new Promise((resolve) => {
     const child = spawn(cmd, args, {
       cwd,
@@ -155,6 +175,19 @@ function winQuote(arg) {
 export const quiet = (cmd, args) => run(cmd, args, { capture: true, echo: false });
 export const wrangler = (args, opts) => run(NPX, ['wrangler', ...args], opts);
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ---------- Setup progress ----------
+// Answers and the last finished step, so a setup that stopped on an error continues from there.
+// Holds no secret (the token stays in worker/.dev.vars) and is never committed.
+
+export function readState() {
+  try {
+    return JSON.parse(readFileSync(PATHS.state, 'utf8'));
+  } catch {
+    return {};
+  }
+}
+export const writeState = (state) => writeFileSync(PATHS.state, `${JSON.stringify(state, null, 2)}\n`);
 
 // ---------- Config files ----------
 
